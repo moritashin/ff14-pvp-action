@@ -101,6 +101,7 @@
             gap: 8px;
             margin-bottom: 8px;
             align-items: center;
+            flex-wrap: wrap;
         }
         .skill-row input {
             flex: 1;
@@ -360,6 +361,93 @@
             flex: 1.2;
             min-width: 70px;
         }
+        .skill-mech-row {
+            flex-basis: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 2px 0 6px 38px;
+            font-size: 12px;
+            color: #c8c8d8;
+        }
+        .skill-mech-label {
+            flex-shrink: 0;
+        }
+        .skill-mech-input {
+            width: 90px;
+            padding: 4px 8px;
+            background: #2d2d3a;
+            border: 1px solid #5a5a6e;
+            color: white;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .skill-mech-check-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+        .scene-panel {
+            background: #1f1f2b;
+            border-radius: 12px;
+            padding: 8px 10px;
+            margin: 10px 0;
+            font-size: 12px;
+        }
+        .scene-panel summary {
+            cursor: pointer;
+            color: #c8c8d8;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .scene-panel summary::-webkit-details-marker {
+            display: none;
+        }
+        .scene-summary-badge {
+            background: #2d2d3a;
+            border-radius: 20px;
+            padding: 2px 8px;
+            font-size: 11px;
+            color: #e0e0e0;
+        }
+        .scene-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .scene-field-label {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            color: #c8c8d8;
+        }
+        .scene-field-label input[type="number"] {
+            width: 100%;
+            padding: 4px 8px;
+            background: #2d2d3a;
+            border: 1px solid #5a5a6e;
+            color: white;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+        .scene-range {
+            width: 100%;
+        }
+        .scene-field-num {
+            font-size: 11px;
+            color: #e0e0e0;
+            text-align: right;
+        }
+        .scene-check {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            color: #c8c8d8;
+        }
         #skill-tooltip {
             position: fixed;
             background: #1e1e2c;
@@ -484,6 +572,178 @@
     const skillLoadState = {};   // jobName -> 'loading' | 'ok' | 'fail'
     const COMMON_PVP_SKILLS = new Set(['军用圣灵药', '自愈', '净化', '防御', '冲刺']);
 
+    // ---------- 场景参数与特殊技能机制 ----------
+    const DEFAULT_SCENE = {
+        selfHpPct: 100,
+        targetHpPct: 100,
+        distance: 0,
+        mainTarget: true,
+        targetCount: 1,
+        states: {}
+    };
+    const ALL_SCENE_STATES = ['秘策', '分析', '蛇血'];
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    function normalizeScene(scene) {
+        const s = scene || {};
+        return {
+            selfHpPct: s.selfHpPct != null ? clamp(s.selfHpPct, 0, 100) : DEFAULT_SCENE.selfHpPct,
+            targetHpPct: s.targetHpPct != null ? clamp(s.targetHpPct, 0, 100) : DEFAULT_SCENE.targetHpPct,
+            distance: s.distance != null ? Math.max(0, s.distance) : DEFAULT_SCENE.distance,
+            mainTarget: s.mainTarget != null ? !!s.mainTarget : DEFAULT_SCENE.mainTarget,
+            targetCount: s.targetCount != null ? Math.max(1, s.targetCount) : DEFAULT_SCENE.targetCount,
+            states: { ...DEFAULT_SCENE.states, ...(s.states || {}) }
+        };
+    }
+
+    // 按 HP% 线性插值：hpPct=0 时取 pLow，hpPct=100 时取 pFull
+    function hpScale(hpPct, pLow, pFull) {
+        const t = clamp(hpPct, 0, 100) / 100;
+        return Math.round(pLow + (pFull - pLow) * t);
+    }
+    // 按目标 HP% 斩杀插值：hpPct=100 时取 pLow，hpPct<=threshold 时取 pHigh
+    function hpExecuteScale(hpPct, pLow, pHigh, thresholdPct) {
+        thresholdPct = thresholdPct != null ? thresholdPct : 25;
+        const t = clamp(hpPct, 0, 100);
+        if (t <= thresholdPct) return pHigh;
+        return Math.round(pLow + (pHigh - pLow) * (100 - t) / (100 - thresholdPct));
+    }
+    // 距离阈值：d <= cutoff 取 near，否则取 far
+    function distBonus(d, cutoff, near, far) {
+        return d <= cutoff ? near : far;
+    }
+    // 距离线性插值：d=0 取 near，d=maxD 取 far
+    function distScale(d, maxD, near, far) {
+        const t = clamp(d, 0, maxD) / maxD;
+        return Math.round(near + (far - near) * t);
+    }
+    function tierPower(tier, table) {
+        return (table[clamp(tier | 0, 0, table.length - 1)] || 0);
+    }
+    function stateMul(states, key, mult) {
+        return states && states[key] ? mult : 1;
+    }
+    function targetCountPower(scene, mainPower, othersPower) {
+        return scene.mainTarget ? mainPower : (scene.targetCount > 1 ? othersPower : mainPower);
+    }
+
+    // 控件定义 builder
+    function numCtl(key, label, min, max, step, def) {
+        return { kind: 'number', paramKey: key, label, min, max, step, def: def != null ? def : min };
+    }
+    function boolCtl(key, label, def) {
+        return { kind: 'checkbox', paramKey: key, label, def: !!def };
+    }
+    function tierCtl(key, label, options) {
+        return { kind: 'select', paramKey: key, label, options };
+    }
+    function defaultsOf(mech) {
+        if (!mech) return {};
+        if (mech.defaultParams) return { ...mech.defaultParams };
+        return (mech.skillParams || []).reduce((acc, c) => {
+            acc[c.paramKey] = c.def != null ? c.def : (c.kind === 'checkbox' ? false : (c.kind === 'select' ? (c.options[0] ? c.options[0].value : 0) : 0));
+            return acc;
+        }, {});
+    }
+
+    // 特殊技能机制注册表：key = 官网技能名
+    // scene: 读取的卡片级场景参数数组
+    // skillParams: 技能行特有参数控件
+    // base(scene, skillParams, ctx) -> 有效基础威力；ctx = { targetJob, member }
+    const SPECIAL_MECHANICS = {
+        // === 已兼容重写 ===
+        '圣盾阵': {
+            type: 'shield',
+            scene: [],
+            skillParams: [numCtl('shield', '防护罩残存量', 0, 8000, 100, 8000)],
+            base: (s, sp) => Math.max(0, (sp.shield || 0) * 1.5)
+        },
+        '南天十字': {
+            type: 'multiHit',
+            scene: [],
+            skillParams: [boolCtl('doubled', '命中十字交叉区域', true)],
+            base: (s, sp) => 12000 * (sp.doubled ? 2 : 1)
+        },
+        '天穹破碎': {
+            type: 'rangeBonus',
+            scene: ['distance'],
+            skillParams: [],
+            base: (s) => distBonus(s.distance, 5, 32000, 16000)
+        },
+
+        // === 自身 HP% 插值（体力越多威力越高/越低）===
+        '猛攻': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(s.selfHpPct, 500, 5000) },
+        '群山隆起': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(s.selfHpPct, 1000, 10000) },
+        '刺穿': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(100 - s.selfHpPct, 6000, 12000) },
+        '血红乱': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(100 - s.selfHpPct, 6000, 12000) },
+        '报应': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(100 - s.selfHpPct, 7000, 14000) },
+        '戮山': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(100 - s.selfHpPct, 8000, 16000) },
+        '夜昏': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => hpScale(s.selfHpPct, 8000, 24000) },
+        '异言': { type: 'selfHp', scene: ['selfHpPct'], skillParams: [], base: s => s.selfHpPct < 50 ? 8000 : 12000 },
+
+        // === 目标 HP% 斩杀插值 ===
+        '爆破领域': { type: 'targetHp', scene: ['targetHpPct'], skillParams: [], base: s => hpExecuteScale(s.targetHpPct, 5000, 10000, 50) },
+        '死者之岸': { type: 'targetHp', scene: ['targetHpPct'], skillParams: [], base: s => hpExecuteScale(s.targetHpPct, 5000, 10000, 50) },
+        '收获月': { type: 'targetHp', scene: ['targetHpPct'], skillParams: [], base: s => hpExecuteScale(s.targetHpPct, 8000, 12000, 50) },
+        '猛击': { type: 'targetHp', scene: ['targetHpPct'], skillParams: [], base: s => hpExecuteScale(s.targetHpPct, 6000, 18000, 25) },
+
+        // === 距离相关 ===
+        '天龙点睛': { type: 'distance', scene: ['distance'], skillParams: [], base: s => distScale(s.distance, 20, 8000, 16000) },
+        '冲天': { type: 'distance', scene: ['distance'], skillParams: [], base: s => distBonus(s.distance, 5, 32000, 16000) },
+        '蛇鳞术': { type: 'stateDistance', scene: ['distance', 'states'], skillParams: [], base: s => Math.round(12000 * (s.states && s.states['蛇血'] && s.distance <= 6 ? 1.5 : 1)) },
+        // 刃舞·终：档数决定基数，6米内×2
+        '刃舞·终': {
+            type: 'tierDistance',
+            scene: ['distance'],
+            skillParams: [tierCtl('tier', '喝彩档数', [{value:0,label:'0档'},{value:1,label:'1档'},{value:2,label:'2档'},{value:3,label:'3档'},{value:4,label:'4档'}])],
+            base: (s, sp) => {
+                const base = tierPower(sp.tier || 0, [2000, 3000, 4000, 5000, 6000]);
+                return s.distance <= 6 ? base * 2 : base;
+            }
+        },
+
+        // === 状态乘倍 ===
+        '蛊毒法': { type: 'state', scene: ['states'], skillParams: [], base: s => 3000 * stateMul(s.states, '秘策', 1.5) },
+        '钻头': { type: 'state', scene: ['states'], skillParams: [], base: s => 10000 * stateMul(s.states, '分析', 2) },
+        '毒菌冲击': { type: 'state', scene: ['states'], skillParams: [], base: s => Math.round(4000 * stateMul(s.states, '分析', 1.5)) },
+        '空气锚': { type: 'state', scene: ['states'], skillParams: [], base: s => Math.round(8000 * stateMul(s.states, '分析', 1.5)) },
+
+        // === 离散档位/积蓄 ===
+        '大丰收': {
+            type: 'tier',
+            scene: [],
+            skillParams: [tierCtl('tier', '死亡祭品档数', [{value:0,label:'0档'},{value:1,label:'1档'},{value:2,label:'2档'},{value:3,label:'3档'}])],
+            base: (s, sp) => tierPower(sp.tier || 0, [8000, 12000, 17000, 24000])
+        },
+        '和弦箭': {
+            type: 'tier',
+            scene: [],
+            skillParams: [tierCtl('tier', '积蓄次数', [{value:0,label:'2次'},{value:1,label:'3次'},{value:2,label:'4次'}])],
+            base: (s, sp) => tierPower(sp.tier || 0, [12000, 15000, 18000])
+        },
+
+        // === 主目标/目标数量衰减 ===
+        '心神风息': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 12000, 8000) },
+        '箭毒II': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 8000, 4000) },
+        '奥义斩浪': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 12000, 8000) },
+        '回返斩浪': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 12000, 8000) },
+        '飞蛇之尾': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 8000, 4000) },
+        '完美音调': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 9000, 4500) },
+        '高烈炎': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 13500, 9000) },
+        '高冰冻': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 9000, 6000) },
+        '深红强袭': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 12000, 8000) },
+        '显贵冲击': { type: 'targetCount', scene: ['mainTarget', 'targetCount'], skillParams: [], base: s => targetCountPower(s, 6000, 4000) },
+
+        // === 多段命中/追加 ===
+        '霰弹枪': { type: 'multiHit', scene: [], skillParams: [numCtl('hits', '命中次数', 1, 5, 1, 1)], base: (s, sp) => 8000 * clamp(sp.hits || 1, 1, 5) },
+        '全金属爆发': { type: 'multiHit', scene: ['mainTarget'], skillParams: [], base: s => s.mainTarget ? 15000 : 10000 },
+        '野火': { type: 'multiHit', scene: [], skillParams: [numCtl('hits', '命中次数', 1, 8, 1, 4)], base: (s, sp) => 4500 * clamp(sp.hits || 4, 1, 8) },
+        '是生灭法': { type: 'multiHit', scene: [], skillParams: [numCtl('hits', '命中次数', 1, 4, 1, 4)], base: (s, sp) => 2000 * clamp(sp.hits || 4, 1, 4) },
+        '陨石冲击': { type: 'multiHit', scene: [], skillParams: [numCtl('extraHits', '追加段数', 0, 3, 1, 3)], base: (s, sp) => 12000 + 4000 * clamp(sp.extraHits || 3, 0, 3) },
+        '必杀剑·地天': { type: 'multiHit', scene: [], skillParams: [numCtl('triggers', '触发次数', 1, 5, 1, 1)], base: (s, sp) => 4000 * clamp(sp.triggers || 1, 1, 5) }
+    };
+    function getMechanic(name) { return name ? SPECIAL_MECHANICS[name] : null; }
+
     const teamSizeSelect = document.getElementById('teamSizeSelect');
     const membersContainer = document.getElementById('membersContainer');
     const resultDiv = document.getElementById('resultTable');
@@ -552,13 +812,15 @@
                 if (!raw || !raw.name) continue;
                 if (COMMON_PVP_SKILLS.has(raw.name)) continue;
                 const powers = parsePowerVariants(raw.content);
+                const mechanic = SPECIAL_MECHANICS[raw.name] || null;
                 skills.push({
                     name: raw.name,
                     icon: raw.nicon || '',
                     classification: raw.classification || '',
                     power: powers.length ? powers[0].value : 0,
                     powers: powers,
-                    content: cleanSkillContent(raw.content)
+                    content: cleanSkillContent(raw.content),
+                    mechanicType: mechanic ? mechanic.type : ''
                 });
             }
         }
@@ -610,10 +872,30 @@
                 jobName: jobsData[0].name,
                 battleSpirit: 0,
                 selectedBuffs: [],
-                skills: [{ dmg: 10000, skillName: '', icon: '' }]
+                scene: normalizeScene(),
+                skills: [{ dmg: 10000, skillName: '', icon: '', mechanicType: '', mechParams: {} }]
             });
         }
         while(currentMembers.length > size) currentMembers.pop();
+    }
+
+    // 数据迁移：补齐 scene 与 mechParams 默认值
+    function migrateSkill(skill) {
+        if (!skill) return skill;
+        const mech = getMechanic(skill.skillName);
+        return {
+            ...skill,
+            mechanicType: skill.mechanicType || (mech ? mech.type : ''),
+            mechParams: { ...(mech ? defaultsOf(mech) : {}), ...(skill.mechParams || {}) }
+        };
+    }
+    function migrateMember(member) {
+        if (!member) return member;
+        return {
+            ...member,
+            scene: normalizeScene(member.scene),
+            skills: (member.skills || []).map(migrateSkill)
+        };
     }
 
     // 更新单个卡片上的增益统计文本（不重绘卡片）
@@ -630,6 +912,59 @@
             });
             statsDiv.innerHTML = `📈 总增伤: +${(totalDmgInc * 100).toFixed(0)}% &nbsp;|&nbsp; 🧪 总易伤: +${(totalVul * 100).toFixed(0)}%`;
         }
+    }
+
+    function sceneSummary(scene) {
+        const s = normalizeScene(scene);
+        return `自${s.selfHpPct}% 目标${s.targetHpPct}% 距${s.distance}m ${s.mainTarget ? '主目标' : '非主目标'}`;
+    }
+
+    // 判断某成员当前已选技能是否需要状态开关
+    function memberNeedsStateControls(member) {
+        return (member.skills || []).some(sk => {
+            const mech = getMechanic(sk.skillName);
+            return mech && mech.scene && mech.scene.includes('states');
+        });
+    }
+
+    // 构建卡片级场景参数面板（可折叠）
+    function buildScenePanel(idx, member) {
+        const scene = normalizeScene(member.scene);
+        const needsStates = memberNeedsStateControls(member);
+        const stateHtml = needsStates
+            ? ALL_SCENE_STATES.map(st => `
+                <label class="scene-check">
+                    <input type="checkbox" class="scene-field" data-idx="${idx}" data-field="states" data-state="${escapeHtml(st)}" ${scene.states[st] ? 'checked' : ''}>
+                    <span>${escapeHtml(st)}</span>
+                </label>
+            `).join('')
+            : '';
+        return `
+            <details class="scene-panel" data-idx="${idx}">
+                <summary>🎯 场景参数 <span class="scene-summary-badge">${sceneSummary(scene)}</span></summary>
+                <div class="scene-grid">
+                    <label class="scene-field-label">自身体力%
+                        <input type="range" class="scene-field scene-range" data-idx="${idx}" data-field="selfHpPct" min="0" max="100" step="1" value="${scene.selfHpPct}">
+                        <span class="scene-field-num" data-for="selfHpPct">${scene.selfHpPct}%</span>
+                    </label>
+                    <label class="scene-field-label">目标体力%
+                        <input type="range" class="scene-field scene-range" data-idx="${idx}" data-field="targetHpPct" min="0" max="100" step="1" value="${scene.targetHpPct}">
+                        <span class="scene-field-num" data-for="targetHpPct">${scene.targetHpPct}%</span>
+                    </label>
+                    <label class="scene-field-label">距离(米)
+                        <input type="number" class="scene-field" data-idx="${idx}" data-field="distance" min="0" max="30" step="1" value="${scene.distance}">
+                    </label>
+                    <label class="scene-field-label">命中目标数
+                        <input type="number" class="scene-field" data-idx="${idx}" data-field="targetCount" min="1" max="8" step="1" value="${scene.targetCount}">
+                    </label>
+                    <label class="scene-check">
+                        <input type="checkbox" class="scene-field" data-idx="${idx}" data-field="mainTarget" ${scene.mainTarget ? 'checked' : ''}>
+                        <span>命中主目标</span>
+                    </label>
+                    ${stateHtml}
+                </div>
+            </details>
+        `;
     }
 
     // 渲染所有成员卡片（初次加载或数据变更时调用）
@@ -655,7 +990,7 @@
                 <h3>⚔️ 队员 ${idx+1}</h3>
                 <label>职业</label>
                 <select class="member-job" data-idx="${idx}">
-                    ${jobsData.map(job => `<option value="${job.name}" ${member.jobName === job.name ? 'selected' : ''}>${job.name}</option>`).join('')}
+                    ${jobsData.map(job => `<option value="${escapeHtml(job.name)}" ${member.jobName === job.name ? 'selected' : ''}>${escapeHtml(job.name)}</option>`).join('')}
                 </select>
                 <label>✨ 战意等级 (0~5)</label>
                 <div class="spirit-row">
@@ -669,11 +1004,12 @@
                 <div class="buff-check-group" id="buffGroup-${idx}">
                     ${buffsList.map(buff => `
                         <label style="display: flex; align-items: center;">
-                            <input type="checkbox" class="member-buff" data-idx="${idx}" data-buff="${buff.name}" ${member.selectedBuffs.includes(buff.name) ? 'checked' : ''}>
-                            <span>${buff.name} ${buff.dmgInc !== 0 ? `(+${(buff.dmgInc*100).toFixed(0)}%伤)` : ''}${buff.vul !== 0 ? `(+${(buff.vul*100).toFixed(0)}%易伤)` : ''}</span>
+                            <input type="checkbox" class="member-buff" data-idx="${idx}" data-buff="${escapeHtml(buff.name)}" ${member.selectedBuffs.includes(buff.name) ? 'checked' : ''}>
+                            <span>${escapeHtml(buff.name)} ${buff.dmgInc !== 0 ? `(+${(buff.dmgInc*100).toFixed(0)}%伤)` : ''}${buff.vul !== 0 ? `(+${(buff.vul*100).toFixed(0)}%易伤)` : ''}</span>
                         </label>
                     `).join('')}
                 </div>
+                ${buildScenePanel(idx, member)}
                 <div class="skill-group">
                     <label>🔁 连招技能 (基础伤害) <span class="skill-load-status" data-idx="${idx}"></span></label>
                     <div class="skills-list" data-idx="${idx}"></div>
@@ -696,6 +1032,8 @@
         row.className = 'skill-row';
         const iconSrc = skill.icon || '';
         const triggerLabel = skill.skillName ? skill.skillName : '✏️ 手动输入';
+        const mech = getMechanic(skill.skillName);
+        const mechHtml = mech ? buildMechanicControl(idx, sIdx, skill, mech) : '';
         row.innerHTML = `
             <img class="skill-icon ${iconSrc ? '' : 'empty'}" data-idx="${idx}" data-skillidx="${sIdx}" src="${escapeHtml(iconSrc)}" alt="" referrerpolicy="no-referrer">
             <div class="skill-dropdown" data-idx="${idx}" data-skillidx="${sIdx}">
@@ -711,15 +1049,66 @@
                     </li>
                 </ul>
             </div>
-            <input type="number" class="skill-dmg" data-idx="${idx}" data-skillidx="${sIdx}" value="${skill.dmg}" step="100" placeholder="伤害值">
+            <input type="number" class="skill-dmg" data-idx="${idx}" data-skillidx="${sIdx}" value="${skill.dmg}" step="100" placeholder="伤害值" ${mech ? 'readonly' : ''}>
             <button class="remove-skill" data-idx="${idx}" data-skillidx="${sIdx}">✖</button>
+            ${mechHtml}
         `;
         return row;
     }
 
-    // 技能下拉选项标签：技能名 · (条件)威力X (类型)
+    // 为特殊技能渲染参数控件（支持 number/checkbox/select）
+    function buildMechanicControl(idx, sIdx, skill, mech) {
+        const p = { ...defaultsOf(mech), ...(skill.mechParams || {}) };
+        return (mech.skillParams || []).map(c => buildSingleMechControl(idx, sIdx, c, p)).join('');
+    }
+    function buildSingleMechControl(idx, sIdx, c, p) {
+        if (c.kind === 'number') {
+            return `<div class="skill-mech-row">
+                <span class="skill-mech-label">${escapeHtml(c.label)}</span>
+                <input type="number" class="skill-mech-input" data-idx="${idx}" data-skillidx="${sIdx}" data-param="${c.paramKey}"
+                    value="${p[c.paramKey]}" min="${c.min}" max="${c.max}" step="${c.step}">
+            </div>`;
+        }
+        if (c.kind === 'checkbox') {
+            return `<div class="skill-mech-row">
+                <label class="skill-mech-check-label">
+                    <input type="checkbox" class="skill-mech-check" data-idx="${idx}" data-skillidx="${sIdx}" data-param="${c.paramKey}" ${p[c.paramKey] ? 'checked' : ''}>
+                    <span>${escapeHtml(c.label)}</span>
+                </label>
+            </div>`;
+        }
+        if (c.kind === 'select') {
+            const options = (c.options || []).map(opt =>
+                `<option value="${escapeHtml(String(opt.value))}" ${p[c.paramKey] == opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+            ).join('');
+            return `<div class="skill-mech-row">
+                <span class="skill-mech-label">${escapeHtml(c.label)}</span>
+                <select class="skill-mech-select" data-idx="${idx}" data-skillidx="${sIdx}" data-param="${c.paramKey}">${options}</select>
+            </div>`;
+        }
+        return '';
+    }
+
+    // 技能下拉选项标签：技能名 · (条件)威力X (类型)；特殊技能显示机制说明
     function skillOptionLabel(skill, variant) {
         const cls = skill.classification ? ` (${skill.classification})` : '';
+        const mech = getMechanic(skill.name);
+        if (mech) {
+            const tag = {
+                shield: '威力=残盾×150%（满盾12000）',
+                multiHit: '威力12000（交叉区24000）',
+                rangeBonus: '威力16000（5米内32000）',
+                selfHp: '按自身体力浮动',
+                targetHp: '按目标体力斩杀',
+                distance: '按距离变化',
+                state: '按状态乘倍',
+                tier: '按档位变化',
+                tierDistance: '按档位+距离',
+                targetCount: '按主目标/数量衰减',
+                stateDistance: '按状态+距离'
+            }[mech.type] || '特殊';
+            return `${skill.name} · ${tag}${cls}`;
+        }
         if (!variant) return `${skill.name} · 无威力${cls}`;
         return `${skill.name} · ${variant.cond}威力${variant.display}${cls}`;
     }
@@ -780,9 +1169,14 @@
             let selectedItem = null;
 
             skills.forEach((sk, i) => {
-                const safeTitle = escapeHtml(sk.content).replace(/"/g, '&quot;');
+                const safeTitle = escapeHtml(sk.content);
                 const safeIcon = escapeHtml(sk.icon || '');
-                const variants = sk.powers && sk.powers.length ? sk.powers : [null];
+                const mech = getMechanic(sk.name);
+                // 特殊技能只展示一个代表选项，避免官网描述中多个变体造成混淆
+                const variants = mech
+                    ? [sk.powers[0] || null]
+                    : (sk.powers && sk.powers.length ? sk.powers : [null]);
+                const mechanicAttr = sk.mechanicType ? ` data-mechanic="${escapeHtml(sk.mechanicType)}"` : '';
                 variants.forEach((variant, j) => {
                     const key = `${i}:${j}`;
                     const power = variant ? variant.value : 0;
@@ -793,7 +1187,7 @@
                     const labelText = skillOptionLabel(sk, variant);
                     const safeLabelText = escapeHtml(labelText);
                     const itemTitle = safeLabelText + (sk.content ? ' — ' + safeTitle : '');
-                    html += `<li role="option" class="skill-dropdown-item ${isSelected ? 'selected' : ''}" aria-selected="${isSelected}" data-value="${key}" data-power="${power}" data-icon="${safeIcon}" data-name="${escapeHtml(sk.name)}" title="${itemTitle}">
+                    html += `<li role="option" class="skill-dropdown-item ${isSelected ? 'selected' : ''}" aria-selected="${isSelected}" data-value="${key}" data-power="${power}" data-icon="${safeIcon}" data-name="${escapeHtml(sk.name)}"${mechanicAttr} title="${itemTitle}">
                         ${iconHtml}
                         <span class="skill-dropdown-item-text" data-tooltip="${safeLabelText}">${safeLabelText}</span>
                     </li>`;
@@ -858,6 +1252,16 @@
         // 伤害手动变更（事件委托）
         membersContainer.removeEventListener('input', handleSkillDmgInput);
         membersContainer.addEventListener('input', handleSkillDmgInput);
+        // 特殊技能参数变更（事件委托）
+        membersContainer.removeEventListener('input', handleMechParamChange);
+        membersContainer.addEventListener('input', handleMechParamChange);
+        membersContainer.removeEventListener('change', handleMechParamChange);
+        membersContainer.addEventListener('change', handleMechParamChange);
+        // 卡片级场景参数变更（事件委托）
+        membersContainer.removeEventListener('input', handleSceneChange);
+        membersContainer.addEventListener('input', handleSceneChange);
+        membersContainer.removeEventListener('change', handleSceneChange);
+        membersContainer.addEventListener('change', handleSceneChange);
         // 技能名即时悬浮提示
         membersContainer.removeEventListener('mouseover', handleSkillTooltipShow);
         membersContainer.addEventListener('mouseover', handleSkillTooltipShow);
@@ -983,9 +1387,120 @@
             let val = parseFloat(e.target.value);
             if(isNaN(val)) val = 0;
             if(currentMembers[idx] && currentMembers[idx].skills[skillIdx]) {
-                currentMembers[idx].skills[skillIdx].dmg = val;
+                const skill = currentMembers[idx].skills[skillIdx];
+                // 特殊技能威力由机制参数决定，禁止手动覆盖
+                if(getMechanic(skill.skillName)) return;
+                skill.dmg = val;
                 updateResultTable();
             }
+        }
+    }
+
+    // 解析特殊技能有效基础威力；普通技能直接返回 skill.dmg
+    function resolveSkillPower(skill, member, targetJob) {
+        const mech = getMechanic(skill.skillName);
+        if (!mech) return skill.dmg;
+        const scene = normalizeScene(member.scene);
+        const sp = { ...defaultsOf(mech), ...(skill.mechParams || {}) };
+        return Math.max(0, mech.base(scene, sp, { targetJob, member }) || 0);
+    }
+
+    // 特殊技能参数变化：重新计算并物化有效威力
+    function handleMechParamChange(e) {
+        const el = e.target;
+        if (!el.classList.contains('skill-mech-input') && !el.classList.contains('skill-mech-check') && !el.classList.contains('skill-mech-select')) return;
+        const idx = parseInt(el.dataset.idx, 10);
+        const skillIdx = parseInt(el.dataset.skillidx, 10);
+        const paramKey = el.dataset.param;
+        const member = currentMembers[idx];
+        if (!member || !member.skills[skillIdx]) return;
+        let skill = { ...member.skills[skillIdx] };
+        skill.mechParams = { ...(skill.mechParams || {}) };
+        if (el.type === 'checkbox') {
+            skill.mechParams[paramKey] = el.checked;
+        } else if (el.tagName === 'SELECT') {
+            skill.mechParams[paramKey] = parseFloat(el.value) || 0;
+        } else {
+            skill.mechParams[paramKey] = parseFloat(el.value) || 0;
+        }
+        const mech = getMechanic(skill.skillName);
+        if (mech) {
+            const preview = resolveSkillPower(skill, member, jobsData[0]);
+            skill = { ...skill, dmg: preview };
+            const dmgEl = membersContainer.querySelector(`.skill-dmg[data-idx="${idx}"][data-skillidx="${skillIdx}"]`);
+            if (dmgEl) dmgEl.value = preview;
+        }
+        currentMembers[idx] = { ...member, skills: member.skills.map((s, i) => i === skillIdx ? skill : s) };
+        updateResultTable();
+    }
+
+    // 同步场景面板中 range/number 的显示
+    function syncSceneFieldDisplay(panel, field, value) {
+        if (field === 'selfHpPct' || field === 'targetHpPct') {
+            panel.querySelectorAll(`.scene-field[data-field="${field}"]`).forEach(input => {
+                if (input.value !== String(value)) input.value = value;
+            });
+            panel.querySelectorAll(`.scene-field-num[data-for="${field}"]`).forEach(span => {
+                span.textContent = value + '%';
+            });
+        } else {
+            panel.querySelectorAll(`.scene-field[data-field="${field}"]`).forEach(input => {
+                if (input.value !== String(value)) input.value = value;
+            });
+        }
+    }
+
+    // 场景参数变化后，刷新该卡片所有特殊技能的威力预览显示
+    function updateMechPreviews(idx) {
+        const member = currentMembers[idx];
+        if (!member) return;
+        member.skills.forEach((skill, sIdx) => {
+            const mech = getMechanic(skill.skillName);
+            if (!mech) return;
+            const preview = resolveSkillPower(skill, member, jobsData[0]);
+            const dmgEl = membersContainer.querySelector(`.skill-dmg[data-idx="${idx}"][data-skillidx="${sIdx}"]`);
+            if (dmgEl) dmgEl.value = preview;
+        });
+    }
+
+    // 卡片级场景参数变化：更新 member.scene 并刷新摘要
+    function handleSceneChange(e) {
+        const el = e.target;
+        if (!el.classList.contains('scene-field')) return;
+        const idx = parseInt(el.dataset.idx, 10);
+        const member = currentMembers[idx];
+        if (!member) return;
+        const field = el.dataset.field;
+        let scene = { ...normalizeScene(member.scene) };
+        if (field === 'states') {
+            const stateKey = el.dataset.state;
+            if (!stateKey) return;
+            scene.states = { ...scene.states, [stateKey]: el.checked };
+        } else if (field === 'mainTarget') {
+            scene.mainTarget = el.checked;
+        } else {
+            let val = parseFloat(el.value);
+            if (isNaN(val)) val = 0;
+            if (field === 'selfHpPct' || field === 'targetHpPct') val = clamp(val, 0, 100);
+            if (field === 'targetCount') val = Math.max(1, val);
+            if (field === 'distance') val = Math.max(0, val);
+            scene[field] = val;
+        }
+        currentMembers[idx] = { ...member, scene };
+        const panel = el.closest('.scene-panel');
+        if (panel) {
+            syncSceneFieldDisplay(panel, field, scene[field]);
+            const badge = panel.querySelector('.scene-summary-badge');
+            if (badge) badge.textContent = sceneSummary(scene);
+        }
+        updateMechPreviews(idx);
+        // 状态开关需求变化时重绘该卡片（低频），否则只刷新结果
+        const needsStatesNow = memberNeedsStateControls(currentMembers[idx]);
+        const hasStateControls = panel ? !!panel.querySelector('.scene-field[data-field="states"]') : needsStatesNow;
+        if (hasStateControls !== needsStatesNow) {
+            renderMembersUI();
+        } else {
+            updateResultTable();
         }
     }
 
@@ -996,7 +1511,7 @@
         const member = currentMembers[idx];
         if(!member || !member.skills[skillIdx]) return;
 
-        const skill = member.skills[skillIdx];
+        const oldSkill = member.skills[skillIdx];
         const iconEl = membersContainer.querySelector(`.skill-icon[data-idx="${idx}"][data-skillidx="${skillIdx}"]`);
         const dmgEl = membersContainer.querySelector(`.skill-dmg[data-idx="${idx}"][data-skillidx="${skillIdx}"]`);
         const triggerIcon = dropdown.querySelector('.skill-dropdown-trigger-icon');
@@ -1011,37 +1526,64 @@
         item.setAttribute('aria-selected', 'true');
 
         const value = item.dataset.value || '';
+        const row = dropdown.closest('.skill-row');
+        let newSkill;
         if(value === '') {
             // 切回手动输入：清除技能绑定，保留当前数字
-            skill.skillName = '';
-            skill.icon = '';
-            skill.optKey = '';
+            newSkill = { ...oldSkill, skillName: '', icon: '', optKey: '', mechanicType: '', mechParams: {} };
             if(iconEl) { iconEl.src = ''; iconEl.classList.add('empty'); }
             triggerIcon.src = '';
             triggerIcon.classList.add('empty');
             triggerLabel.textContent = '✏️ 手动输入';
             triggerLabel.dataset.tooltip = '手动输入';
+            if(dmgEl) dmgEl.readOnly = false;
+            if(row) row.querySelectorAll('.skill-mech-row').forEach(el => el.remove());
         } else {
             const power = parseInt(item.dataset.power, 10) || 0;
-            skill.skillName = item.dataset.name || '';
-            skill.icon = item.dataset.icon || '';
-            skill.optKey = value;
-            skill.dmg = power;
-            if(dmgEl) dmgEl.value = power;
+            const skillName = item.dataset.name || '';
+            const icon = item.dataset.icon || '';
+            const mechanicType = item.dataset.mechanic || '';
+            const mech = getMechanic(skillName);
+            const mechParams = mech ? { ...defaultsOf(mech) } : {};
+            newSkill = { ...oldSkill, skillName, icon, optKey: value, mechanicType, mechParams };
+            const preview = mech ? resolveSkillPower(newSkill, member, jobsData[0]) : power;
+            newSkill = { ...newSkill, dmg: preview };
+            if(dmgEl) {
+                dmgEl.readOnly = !!mech;
+                dmgEl.value = preview;
+            }
             if(iconEl) {
-                if(skill.icon) { iconEl.src = skill.icon; iconEl.classList.remove('empty'); }
+                if(newSkill.icon) { iconEl.src = newSkill.icon; iconEl.classList.remove('empty'); }
                 else { iconEl.src = ''; iconEl.classList.add('empty'); }
             }
-            triggerIcon.src = skill.icon || '';
-            triggerIcon.classList.toggle('empty', !skill.icon);
+            triggerIcon.src = newSkill.icon || '';
+            triggerIcon.classList.toggle('empty', !newSkill.icon);
             const labelText = item.querySelector('.skill-dropdown-item-text').textContent;
             triggerLabel.textContent = labelText;
             triggerLabel.dataset.tooltip = labelText;
+            // 特殊技能动态渲染/更新参数控件
+            if(row) {
+                row.querySelectorAll('.skill-mech-row').forEach(el => el.remove());
+                if(mech) {
+                    const controlHtml = buildMechanicControl(idx, skillIdx, newSkill, mech);
+                    row.insertAdjacentHTML('beforeend', controlHtml);
+                }
+            }
         }
+        currentMembers[idx] = { ...member, skills: member.skills.map((s, i) => i === skillIdx ? newSkill : s) };
+
         closeSkillDropdown(dropdown);
         const trigger = dropdown.querySelector('.skill-dropdown-trigger');
         if(trigger) trigger.focus();
-        updateResultTable();
+        // 若场景面板中的状态开关需求发生变化，需要重绘卡片
+        const card = dropdown.closest('.member-card');
+        const hadStates = card ? !!card.querySelector('.scene-field[data-field="states"]') : false;
+        const needsStatesNow = memberNeedsStateControls(currentMembers[idx]);
+        if (hadStates !== needsStatesNow) {
+            renderMembersUI();
+        } else {
+            updateResultTable();
+        }
     }
 
     function toggleSkillDropdown(trigger) {
@@ -1128,7 +1670,7 @@
     
     function handleAddSkill(e) {
         const idx = parseInt(e.target.dataset.idx, 10);
-        currentMembers[idx].skills.push({ dmg: 0, skillName: '', icon: '' });
+        currentMembers[idx].skills.push({ dmg: 0, skillName: '', icon: '', mechanicType: '', mechParams: {} });
         renderMembersUI(); // 需要重绘，但频率低
         updateResultTable();
     }
@@ -1158,7 +1700,7 @@
 
         let total = 0;
         for(let skill of member.skills) {
-            let base = skill.dmg;
+            let base = resolveSkillPower(skill, member, targetJob);
             if(base <= 0) continue;
             let dmg = base * selfBuff * selfDebuff * spiritCoeff * coeff * targetBuff * targetDebuff;
             if(dmg < 0) dmg = 0;
@@ -1186,7 +1728,7 @@
         for(let res of jobResults) {
             const percentWidth = Math.min(100, (res.remaining / res.hp) * 100);
             html += `<tr>
-                <td>${res.name}</td>
+                <td>${escapeHtml(res.name)}</td>
                 <td>${Math.round(res.hp)}</td>
                 <td style="color:#ffaa66">${Math.round(res.totalDamage)}</td>
                 <td style="font-weight:bold; ${res.remaining <= 0 ? 'color:#ff7777' : 'color:#88ff88'}">${Math.round(res.remaining)}</td>
@@ -1194,7 +1736,7 @@
                 <td style="min-width:120px"><div class="hp-bar"><div class="hp-fill" style="width: ${percentWidth}%; background: ${res.remaining <= 0 ? '#e34d4d' : '#4caf50'}"></div></div></td>
             </tr>`;
         }
-        html += `</tbody>表`;
+        html += `</tbody></table>`;
         resultDiv.innerHTML = html;
     }
 
@@ -1232,11 +1774,18 @@
             for(let i=1; i<jobRows.length; i++) {
                 const row = jobRows[i];
                 if(!row[nameIdx]) continue;
+                const hp = parseFloat(row[hpIdx]);
+                const give = parseFloat(row[giveIdx]);
+                const take = parseFloat(row[takeIdx]);
+                if(!Number.isFinite(hp) || !Number.isFinite(give) || !Number.isFinite(take)) {
+                    console.warn('Excel 职业数据第 ' + (i+1) + ' 行数值非法，已跳过：', row[nameIdx]);
+                    continue;
+                }
                 newJobs.push({
                     name: String(row[nameIdx]).trim(),
-                    hp: parseFloat(row[hpIdx]),
-                    give: parseFloat(row[giveIdx]),
-                    take: parseFloat(row[takeIdx])
+                    hp: hp,
+                    give: give,
+                    take: take
                 });
             }
             if(newJobs.length === 0) throw new Error("职业数据为空");
