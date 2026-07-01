@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>FF14 纷争前线</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
+        }
+        body {
+            background: #1e1e2f;
+            color: #e0e0e0;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: #2a2a3a;
+            border-radius: 24px;
+            padding: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+        h1, h2 {
+            margin-top: 0;
+            border-left: 5px solid #ffb347;
+            padding-left: 15px;
+        }
+        .toolbar {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 25px;
+            align-items: center;
+            background: #232332;
+            padding: 12px 20px;
+            border-radius: 40px;
+        }
+        .toolbar button, .toolbar label {
+            background: #3a3a4e;
+            border: none;
+            color: white;
+            padding: 6px 16px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: 0.1s;
+        }
+        .toolbar button:hover {
+            background: #5a5a7e;
+        }
+        .config-panel {
+            background: #232332;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        .member-grid {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 20px;
+            margin-top: 20px;
+            overflow-x: auto;
+        }
+        .member-card {
+            background: #1e1e2c;
+            border-radius: 20px;
+            padding: 15px;
+            flex: 1 1 0;
+            min-width: 260px;
+            border: 1px solid #3a3a4a;
+            transition: all 0.1s;
+        }
+        .member-card h3 {
+            margin: 0 0 12px;
+            color: #ffb347;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .member-card select, .member-card input {
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            background: #2d2d3a;
+            border: 1px solid #5a5a6e;
+            color: white;
+            border-radius: 12px;
+            font-size: 14px;
+        }
+        .skill-group {
+            background: #272734;
+            border-radius: 12px;
+            padding: 10px;
+            margin-top: 8px;
+        }
+        .skill-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+            align-items: center;
+        }
+        .skill-row input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        .btn-add {
+            background: #4c6a9e;
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-top: 6px;
+        }
+        .remove-skill {
+            background: #aa3e3e;
+            border: none;
+            color: white;
+            border-radius: 20px;
+            width: 28px;
+            cursor: pointer;
+        }
+        .team-size {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            background: #1f1f2b;
+            padding: 8px 20px;
+            border-radius: 40px;
+            width: fit-content;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1e1e2c;
+            border-radius: 16px;
+            overflow: auto;
+            display: block;
+            font-size: 13px;
+        }
+        th, td {
+            border: 1px solid #3a3a4e;
+            padding: 8px 6px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        th {
+            background: #2c2c3c;
+            position: sticky;
+            top: 0;
+        }
+        .result-table-wrapper {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+        .hp-bar {
+            background: #4a2a2a;
+            border-radius: 10px;
+            width: 100%;
+            height: 6px;
+            margin-top: 4px;
+        }
+        .hp-fill {
+            background: #4caf50;
+            height: 6px;
+            border-radius: 10px;
+            width: 0%;
+        }
+        .footer-note {
+            font-size: 12px;
+            margin-top: 20px;
+            color: #aaa;
+            text-align: center;
+        }
+        .badge {
+            background: #ffb34720;
+            border-radius: 20px;
+            padding: 2px 8px;
+            font-size: 12px;
+        }
+        .formula-note {
+            background: #2a2a3a;
+            border-left: 3px solid #ffb347;
+            padding: 8px 12px;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+        .buff-check-group {
+            background: #272734;
+            border-radius: 12px;
+            padding: 8px;
+            margin-bottom: 12px;
+            max-height: 140px;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 6px;
+        }
+        .buff-check-group label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #1f1f2b;
+            padding: 4px 8px;
+            border-radius: 20px;
+            transition: 0.05s;
+        }
+        .buff-check-group label:hover {
+            background: #3a3a4e;
+        }
+        .buff-stats {
+            font-size: 12px;
+            background: #1f1f2b;
+            border-radius: 16px;
+            padding: 6px 12px;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+        .spirit-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .spirit-row input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        .skill-load-status {
+            font-size: 11px;
+            color: #aaa;
+            font-weight: normal;
+        }
+        .skill-load-status.ok { color: #88ff88; }
+        .skill-load-status.fail { color: #ffb0b0; }
+        .skill-load-status.loading { color: #ffd27a; }
+        .skill-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: #2d2d3a;
+            object-fit: cover;
+            flex-shrink: 0;
+            border: 1px solid #5a5a6e;
+        }
+        .skill-icon.empty { visibility: hidden; }
+        .skill-dropdown {
+            flex: 2;
+            position: relative;
+            min-width: 0;
+        }
+        .skill-dropdown-trigger {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            background: #2d2d3a;
+            border: 1px solid #5a5a6e;
+            color: white;
+            border-radius: 12px;
+            font-size: 14px;
+            cursor: pointer;
+            text-align: left;
+        }
+        .skill-dropdown-trigger:hover {
+            background: #3a3a4e;
+        }
+        .skill-dropdown-trigger-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #232332;
+        }
+        .skill-dropdown-trigger-icon.empty { visibility: hidden; }
+        .skill-dropdown-trigger-label {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .skill-dropdown-trigger-caret {
+            font-size: 10px;
+            color: #aaa;
+            transition: transform 0.15s;
+            flex-shrink: 0;
+        }
+        .skill-dropdown.open .skill-dropdown-trigger-caret {
+            transform: rotate(180deg);
+        }
+        .skill-dropdown-list {
+            display: none;
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            z-index: 100;
+            max-height: 280px;
+            overflow-y: auto;
+            background: #1e1e2c;
+            border: 1px solid #5a5a6e;
+            border-radius: 12px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+            list-style: none;
+            margin: 0;
+            padding: 6px;
+        }
+        .skill-dropdown.open .skill-dropdown-list {
+            display: block;
+        }
+        .skill-dropdown-list:focus {
+            outline: 2px solid #ffb347;
+            outline-offset: 2px;
+        }
+        .skill-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #e0e0e0;
+        }
+        .skill-dropdown-item:hover,
+        .skill-dropdown-item.selected {
+            background: #3a3a4e;
+        }
+        .skill-dropdown-item-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #232332;
+        }
+        .skill-dropdown-item-icon.text-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+        .skill-dropdown-item-text {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .skill-row .skill-dmg {
+            flex: 1.2;
+            min-width: 70px;
+        }
+        #skill-tooltip {
+            position: fixed;
+            background: #1e1e2c;
+            color: #e0e0e0;
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid #5a5a6e;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            font-size: 12px;
+            white-space: nowrap;
+            z-index: 1000;
+            pointer-events: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.05s;
+        }
+        #skill-tooltip.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+    </style>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <h1>🎮 FF14 纷争前线 · 优化版（勾选增益不跳动）</h1>
+    <div class="formula-note">
+        📐 <strong>伤害公式（加算补正，永不归零）</strong><br>
+        <code>
+        实际伤害 = 面板伤害 × (1+自身增伤总和) × (1+自身易伤总和) × (1+战意×0.1)<br>
+        × <span style="background:#3a3a4e">|1 + 攻击方给予补正 + 防守方受到补正|</span><br>
+        × (1+目标增伤) × (1+目标易伤)
+        </code><br>
+        ✅ 增益复选框：勾选后只更新统计数字，<strong>不会导致页面滚动或卡片重绘</strong>。
+    </div>
+
+    <div class="toolbar">
+        <button id="downloadTemplateBtn">📥 下载 Excel 模板</button>
+        <label for="excelUpload" style="background:#4c6a9e;">📂 上传 Excel 数据</label>
+        <input type="file" id="excelUpload" accept=".xlsx, .xls" style="display:none;">
+        <span id="dataStatus" class="badge">⚙️ 已加载内置最新数据 (骑士-0.45, 武士-0.05等)</span>
+    </div>
+
+    <div class="config-panel">
+        <div class="team-size">
+            <span>👥 小队人数：</span>
+            <select id="teamSizeSelect">
+                <option value="2">2 人</option>
+                <option value="3" selected>3 人</option>
+                <option value="4">4 人</option>
+            </select>
+        </div>
+        <div id="membersContainer" class="member-grid"></div>
+    </div>
+
+    <h2>📊 敌方职业剩余血量</h2>
+    <div id="resultTable">加载数据中...</div>
+    <div class="footer-note">
+        💡 提示：增益区可直接勾选，页面不会跳动。<br>
+        每个队员可独立配置战意和连招技能。点击「+ 添加技能」可组成多技能连招。<br>
+        如需修改职业补正或增益，可下载模板 Excel，编辑后上传，页面数据会立即更新。
+    </div>
+    <div id="skill-tooltip" role="tooltip"></div>
+</div>
+
+<script>
+    // ---------- 内置最新数据（根据用户提供的Excel）----------
+    let defaultJobs = [
+        { name:"骑士", hp:64500, give:0, take:-0.45 },
+        { name:"战士", hp:66000, give:-0.1, take:-0.5 },
+        { name:"暗黑骑士", hp:64500, give:-0.2, take:-0.4 },
+        { name:"绝枪战士", hp:63000, give:0, take:-0.55 },
+        { name:"白魔法师", hp:55500, give:-0.1, take:-0.25 },
+        { name:"学者", hp:55500, give:-0.1, take:-0.3 },
+        { name:"占星术士", hp:54000, give:-0.15, take:-0.25 },
+        { name:"贤者", hp:54000, give:0, take:-0.35 },
+        { name:"武僧", hp:63000, give:0, take:-0.5 },
+        { name:"龙骑士", hp:61500, give:-0.15, take:-0.5 },
+        { name:"忍者", hp:60000, give:0, take:-0.45 },
+        { name:"武士", hp:61500, give:-0.05, take:-0.5 },
+        { name:"钐镰客", hp:61500, give:0, take:-0.5 },
+        { name:"蝰蛇剑士", hp:61500, give:0, take:-0.6 },
+        { name:"吟游诗人", hp:55500, give:0, take:-0.3 },
+        { name:"机工士", hp:57000, give:0, take:-0.3 },
+        { name:"舞者", hp:58500, give:0, take:-0.35 },
+        { name:"黑魔法师", hp:54000, give:-0.05, take:-0.3 },
+        { name:"召唤师", hp:57000, give:-0.1, take:-0.3 },
+        { name:"赤魔法师", hp:58500, give:0, take:-0.45 },
+        { name:"绘灵法师", hp:55500, give:-0.1, take:-0.3 }
+    ];
+    let defaultBuffs = [
+        { name:"星河漫天", dmgInc:0.3, vul:0 },
+        { name:"王冠之领主", dmgInc:0.1, vul:0 },
+        { name:"勇气", dmgInc:0.25, vul:0 },
+        { name:"浴血", dmgInc:0.25, vul:0 },
+        { name:"龙炮", dmgInc:0.25, vul:0 },
+        { name:"剑毒", dmgInc:0, vul:0.1 },
+        { name:"暴怒", dmgInc:0, vul:0.25 },
+        { name:"盾牌猛击", dmgInc:0, vul:0.1 },
+        { name:"鼓励", dmgInc:0.08, vul:0 },
+        { name:"绝峰箭", dmgInc:0.05, vul:0 },
+        { name:"英雄的幻想曲", dmgInc:0.1, vul:0 }
+    ];
+
+    let jobsData = [...defaultJobs];
+    let buffsList = [...defaultBuffs];
+    let currentMembers = [];
+
+    // ---------- 官网技能数据接入 ----------
+    // 数据源：每个职业一个 IIFE 全局赋值脚本 dateconfig/<path>.js
+    // 用 <script> 标签加载（类 JSONP），不受 CORS 限制，file:// 本地打开也可用。
+    const SDO_BASE = 'https://actff1.web.sdo.com/project/20190917jobguid/dateconfig/';
+    const JOB_PATH_MAP = {
+        '骑士':'paladin','战士':'warrior','暗黑骑士':'darkknight','绝枪战士':'gunbreaker',
+        '白魔法师':'whitemage','学者':'scholar','占星术士':'astrologian','贤者':'sage',
+        '武僧':'monk','龙骑士':'dragoon','忍者':'ninja','武士':'samurai','钐镰客':'reaper','蝰蛇剑士':'viper',
+        '吟游诗人':'bard','机工士':'machinist','舞者':'dancer',
+        '黑魔法师':'blackmage','召唤师':'summoner','赤魔法师':'redmage','绘灵法师':'pictomancer'
+    };
+    const skillCache = {};       // path -> 已解析技能数组
+    const skillLoadPromise = {}; // path -> 进行中的加载 Promise（去重）
+    const skillLoadState = {};   // jobName -> 'loading' | 'ok' | 'fail'
+    const COMMON_PVP_SKILLS = new Set(['军用圣灵药', '自愈', '净化', '防御', '冲刺']);
+
+    const teamSizeSelect = document.getElementById('teamSizeSelect');
+    const membersContainer = document.getElementById('membersContainer');
+    const resultDiv = document.getElementById('resultTable');
+    const excelUpload = document.getElementById('excelUpload');
+    const downloadTemplateBtn = document.getElementById('downloadTemplateBtn');
+    const dataStatus = document.getElementById('dataStatus');
+
+    // 转义 HTML 特殊字符，防止外部数据注入
+    function escapeHtml(text) {
+        if (text == null) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // 清洗技能描述：<br> 换行，去除其余 HTML 标签，压缩空白
+    function cleanSkillContent(html) {
+        if (!html) return '';
+        return String(html)
+            .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+            .replace(/<[^>]+>/g, '')
+            .replace(/[ \t]*\n[ \t]*/g, '\n')
+            .replace(/\n{2,}/g, '\n')
+            .trim();
+    }
+
+    // 从描述里解析所有「威力」变体（含状态加成/连击/体力浮动）
+    // 返回 [{cond, value, display, isRange}]：cond 为条件(如"原初的解放中"/"连击中")，空表示基础威力
+    function parsePowerVariants(content) {
+        if (!content) return [];
+        // <br> 与全/半角空格切分为 token，逐段匹配「(可选条件)威力：数字(～数字)」
+        const tokens = String(content)
+            .replace(/<\s*br\s*\/?\s*>/gi, '|')
+            .split(/[|\s　]+/);
+        const variants = [];
+        const seen = new Set();
+        for (const tok of tokens) {
+            const m = tok.match(/^(.*?)威力[：:](\d+)(?:[～~〜](\d+))?$/);
+            if (!m) continue;
+            const prefix = m[1].trim();
+            const lo = parseInt(m[2], 10);
+            const hi = m[3] ? parseInt(m[3], 10) : null;
+            // 条件：紧贴“威力”前且以“中”结尾的词（如“原初的解放中”“连击中”），否则视为基础
+            const cond = (prefix && /中$/.test(prefix)) ? prefix : '';
+            const value = hi != null ? hi : lo;      // 浮动威力默认取上限
+            const display = hi != null ? `${lo}~${hi}` : String(value);
+            const key = cond + '|' + display;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            variants.push({ cond, value, display, isRange: hi != null });
+        }
+        return variants;
+    }
+
+    // 解析职业 pvp 数据为技能数组 [{name, icon, classification, power, powers, content}]
+    function parsePvpSkills(jobObj) {
+        const skills = [];
+        const pvp = jobObj && jobObj.pvp;
+        if (!pvp || !Array.isArray(pvp.subArry)) return skills;
+        for (const sub of pvp.subArry) {
+            if (!sub || !Array.isArray(sub.jobArry)) continue;
+            for (const raw of sub.jobArry) {
+                if (!raw || !raw.name) continue;
+                if (COMMON_PVP_SKILLS.has(raw.name)) continue;
+                const powers = parsePowerVariants(raw.content);
+                skills.push({
+                    name: raw.name,
+                    icon: raw.nicon || '',
+                    classification: raw.classification || '',
+                    power: powers.length ? powers[0].value : 0,
+                    powers: powers,
+                    content: cleanSkillContent(raw.content)
+                });
+            }
+        }
+        return skills;
+    }
+
+    // 通过 <script> 标签按需加载某职业的官网技能数据（带缓存与去重）
+    function ensureJobSkills(jobName) {
+        const path = JOB_PATH_MAP[jobName];
+        if (!path) return Promise.reject(new Error('未知职业: ' + jobName));
+        if (skillCache[path]) return Promise.resolve(skillCache[path]);
+        if (skillLoadPromise[path]) return skillLoadPromise[path];
+
+        const promise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = SDO_BASE + path + '.js?_=' + Date.now();
+            script.async = true;
+            script.onload = () => {
+                try {
+                    const jobObj = window[path];
+                    if (!jobObj || !jobObj.pvp) {
+                        reject(new Error('数据格式异常: ' + path));
+                        return;
+                    }
+                    const skills = parsePvpSkills(jobObj);
+                    skillCache[path] = skills;
+                    resolve(skills);
+                } catch (err) {
+                    reject(err);
+                } finally {
+                    script.remove();
+                }
+            };
+            script.onerror = () => {
+                script.remove();
+                reject(new Error('网络加载失败: ' + path));
+            };
+            document.head.appendChild(script);
+        });
+        // 失败后允许重试：清除进行中的 Promise 记录
+        promise.catch(() => { delete skillLoadPromise[path]; });
+        skillLoadPromise[path] = promise;
+        return promise;
+    }
+
+    function initMembers(size) {
+        while(currentMembers.length < size) {
+            currentMembers.push({
+                jobName: jobsData[0].name,
+                battleSpirit: 0,
+                selectedBuffs: [],
+                skills: [{ dmg: 10000, skillName: '', icon: '' }]
+            });
+        }
+        while(currentMembers.length > size) currentMembers.pop();
+    }
+
+    // 更新单个卡片上的增益统计文本（不重绘卡片）
+    function updateBuffStatsForCard(card, member) {
+        const statsDiv = card.querySelector('.buff-stats');
+        if (statsDiv) {
+            let totalDmgInc = 0, totalVul = 0;
+            member.selectedBuffs.forEach(buffName => {
+                const buff = buffsList.find(b => b.name === buffName);
+                if(buff) {
+                    totalDmgInc += buff.dmgInc;
+                    totalVul += buff.vul;
+                }
+            });
+            statsDiv.innerHTML = `📈 总增伤: +${(totalDmgInc * 100).toFixed(0)}% &nbsp;|&nbsp; 🧪 总易伤: +${(totalVul * 100).toFixed(0)}%`;
+        }
+    }
+
+    // 渲染所有成员卡片（初次加载或数据变更时调用）
+    function renderMembersUI() {
+        membersContainer.innerHTML = '';
+        for(let idx = 0; idx < currentMembers.length; idx++) {
+            const member = currentMembers[idx];
+            const card = document.createElement('div');
+            card.className = 'member-card';
+            card.setAttribute('data-member-index', idx);
+            
+            // 计算初始统计
+            let totalDmgInc = 0, totalVul = 0;
+            member.selectedBuffs.forEach(buffName => {
+                const buff = buffsList.find(b => b.name === buffName);
+                if(buff) {
+                    totalDmgInc += buff.dmgInc;
+                    totalVul += buff.vul;
+                }
+            });
+            
+            card.innerHTML = `
+                <h3>⚔️ 队员 ${idx+1}</h3>
+                <label>职业</label>
+                <select class="member-job" data-idx="${idx}">
+                    ${jobsData.map(job => `<option value="${job.name}" ${member.jobName === job.name ? 'selected' : ''}>${job.name}</option>`).join('')}
+                </select>
+                <label>✨ 战意等级 (0~5)</label>
+                <div class="spirit-row">
+                    <input type="range" class="member-spirit-range" data-idx="${idx}" min="0" max="5" step="1" value="${member.battleSpirit}" style="flex:3">
+                    <input type="number" class="member-spirit-num" data-idx="${idx}" min="0" max="5" step="1" value="${member.battleSpirit}" style="flex:1; min-width:50px;">
+                </div>
+                <div class="buff-stats">
+                    📈 总增伤: +${(totalDmgInc * 100).toFixed(0)}% &nbsp;|&nbsp;
+                    🧪 总易伤: +${(totalVul * 100).toFixed(0)}%
+                </div>
+                <div class="buff-check-group" id="buffGroup-${idx}">
+                    ${buffsList.map(buff => `
+                        <label style="display: flex; align-items: center;">
+                            <input type="checkbox" class="member-buff" data-idx="${idx}" data-buff="${buff.name}" ${member.selectedBuffs.includes(buff.name) ? 'checked' : ''}>
+                            <span>${buff.name} ${buff.dmgInc !== 0 ? `(+${(buff.dmgInc*100).toFixed(0)}%伤)` : ''}${buff.vul !== 0 ? `(+${(buff.vul*100).toFixed(0)}%易伤)` : ''}</span>
+                        </label>
+                    `).join('')}
+                </div>
+                <div class="skill-group">
+                    <label>🔁 连招技能 (基础伤害) <span class="skill-load-status" data-idx="${idx}"></span></label>
+                    <div class="skills-list" data-idx="${idx}"></div>
+                    <button type="button" class="btn-add add-skill" data-idx="${idx}">+ 添加技能</button>
+                </div>
+            `;
+            membersContainer.appendChild(card);
+            const skillsContainer = card.querySelector('.skills-list');
+            member.skills.forEach((skill, sIdx) => {
+                skillsContainer.appendChild(buildSkillRow(idx, sIdx, skill));
+            });
+        }
+        attachMemberEvents();
+        refreshSkillSelects();
+    }
+
+    // 构建单个技能行：图标 + 自定义技能下拉（带图标选项） + 伤害数字 + 删除按钮
+    function buildSkillRow(idx, sIdx, skill) {
+        const row = document.createElement('div');
+        row.className = 'skill-row';
+        const iconSrc = skill.icon || '';
+        const triggerLabel = skill.skillName ? skill.skillName : '✏️ 手动输入';
+        row.innerHTML = `
+            <img class="skill-icon ${iconSrc ? '' : 'empty'}" data-idx="${idx}" data-skillidx="${sIdx}" src="${escapeHtml(iconSrc)}" alt="" referrerpolicy="no-referrer">
+            <div class="skill-dropdown" data-idx="${idx}" data-skillidx="${sIdx}">
+                <button type="button" class="skill-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <img class="skill-dropdown-trigger-icon empty" src="" alt="">
+                    <span class="skill-dropdown-trigger-label" data-tooltip="${escapeHtml(triggerLabel)}">${escapeHtml(triggerLabel)}</span>
+                    <span class="skill-dropdown-trigger-caret">▼</span>
+                </button>
+                <ul class="skill-dropdown-list" role="listbox" tabindex="-1" style="display:none">
+                    <li role="option" class="skill-dropdown-item selected" aria-selected="true" data-value="" data-power="0" data-icon="" data-name="">
+                        <span class="skill-dropdown-item-icon text-icon">✏️</span>
+                        <span class="skill-dropdown-item-text" data-tooltip="手动输入">手动输入</span>
+                    </li>
+                </ul>
+            </div>
+            <input type="number" class="skill-dmg" data-idx="${idx}" data-skillidx="${sIdx}" value="${skill.dmg}" step="100" placeholder="伤害值">
+            <button class="remove-skill" data-idx="${idx}" data-skillidx="${sIdx}">✖</button>
+        `;
+        return row;
+    }
+
+    // 技能下拉选项标签：技能名 · (条件)威力X (类型)
+    function skillOptionLabel(skill, variant) {
+        const cls = skill.classification ? ` (${skill.classification})` : '';
+        if (!variant) return `${skill.name} · 无威力${cls}`;
+        return `${skill.name} · ${variant.cond}威力${variant.display}${cls}`;
+    }
+
+    // 加载并填充所有成员卡片的技能下拉（异步，带状态显示）
+    function refreshSkillSelects() {
+        currentMembers.forEach((member, idx) => {
+            const statusEl = membersContainer.querySelector(`.skill-load-status[data-idx="${idx}"]`);
+            const path = JOB_PATH_MAP[member.jobName];
+            if (!path) {
+                if (statusEl) { statusEl.textContent = ''; }
+                return;
+            }
+            if (statusEl) {
+                statusEl.textContent = '⏳ 正在从官网加载技能…';
+                statusEl.className = 'skill-load-status loading';
+                statusEl.setAttribute('data-idx', idx);
+            }
+            ensureJobSkills(member.jobName).then(skills => {
+                skillLoadState[member.jobName] = 'ok';
+                // 卡片可能在加载期间被重绘，重新按 index 查询
+                const sEl = membersContainer.querySelector(`.skill-load-status[data-idx="${idx}"]`);
+                if (currentMembers[idx] !== member) return; // 成员已变更，放弃
+                if (sEl) {
+                    sEl.textContent = `✅ 已加载 ${skills.length} 个技能`;
+                    sEl.className = 'skill-load-status ok';
+                }
+                fillCardSkillOptions(idx, skills);
+            }).catch(() => {
+                skillLoadState[member.jobName] = 'fail';
+                const sEl = membersContainer.querySelector(`.skill-load-status[data-idx="${idx}"]`);
+                if (sEl) {
+                    sEl.textContent = '⚠️ 加载失败，可手动输入';
+                    sEl.className = 'skill-load-status fail';
+                }
+            });
+        });
+    }
+
+    // 把某职业技能填充进该成员卡片下所有技能行的自定义下拉，并回填已选项
+    // 每个技能的每个威力变体单独成项；li data-value 用 "技能下标:变体下标" 作稳定键
+    function fillCardSkillOptions(idx, skills) {
+        const dropdowns = membersContainer.querySelectorAll(`.skill-dropdown[data-idx="${idx}"]`);
+        dropdowns.forEach(dropdown => {
+            const sIdx = parseInt(dropdown.dataset.skillidx, 10);
+            const member = currentMembers[idx];
+            const skill = (member && member.skills[sIdx]) ? member.skills[sIdx] : null;
+            const selectedKey = skill ? (skill.optKey || '') : '';
+            const list = dropdown.querySelector('.skill-dropdown-list');
+            const triggerIcon = dropdown.querySelector('.skill-dropdown-trigger-icon');
+            const triggerLabel = dropdown.querySelector('.skill-dropdown-trigger-label');
+
+            const manualSelected = selectedKey === '';
+            let html = `<li role="option" class="skill-dropdown-item ${manualSelected ? 'selected' : ''}" aria-selected="${manualSelected}" data-value="" data-power="0" data-icon="" data-name="">
+                <span class="skill-dropdown-item-icon text-icon">✏️</span>
+                <span class="skill-dropdown-item-text" data-tooltip="手动输入">手动输入</span>
+            </li>`;
+            let selectedItem = null;
+
+            skills.forEach((sk, i) => {
+                const safeTitle = escapeHtml(sk.content).replace(/"/g, '&quot;');
+                const safeIcon = escapeHtml(sk.icon || '');
+                const variants = sk.powers && sk.powers.length ? sk.powers : [null];
+                variants.forEach((variant, j) => {
+                    const key = `${i}:${j}`;
+                    const power = variant ? variant.value : 0;
+                    const isSelected = key === selectedKey;
+                    const iconHtml = sk.icon
+                        ? `<img class="skill-dropdown-item-icon" src="${safeIcon}" alt="" referrerpolicy="no-referrer">`
+                        : `<span class="skill-dropdown-item-icon text-icon">?</span>`;
+                    const labelText = skillOptionLabel(sk, variant);
+                    const safeLabelText = escapeHtml(labelText);
+                    const itemTitle = safeLabelText + (sk.content ? ' — ' + safeTitle : '');
+                    html += `<li role="option" class="skill-dropdown-item ${isSelected ? 'selected' : ''}" aria-selected="${isSelected}" data-value="${key}" data-power="${power}" data-icon="${safeIcon}" data-name="${escapeHtml(sk.name)}" title="${itemTitle}">
+                        ${iconHtml}
+                        <span class="skill-dropdown-item-text" data-tooltip="${safeLabelText}">${safeLabelText}</span>
+                    </li>`;
+                    if (isSelected) selectedItem = { icon: sk.icon, label: labelText };
+                });
+            });
+
+            list.innerHTML = html;
+
+            if (selectedItem) {
+                triggerIcon.src = selectedItem.icon || '';
+                triggerIcon.classList.toggle('empty', !selectedItem.icon);
+                triggerLabel.textContent = selectedItem.label;
+                triggerLabel.dataset.tooltip = selectedItem.label;
+            } else if (skill && skill.skillName) {
+                triggerIcon.src = skill.icon || '';
+                triggerIcon.classList.toggle('empty', !skill.icon);
+                triggerLabel.textContent = skill.skillName;
+                triggerLabel.dataset.tooltip = skill.skillName;
+            } else {
+                triggerIcon.src = '';
+                triggerIcon.classList.add('empty');
+                triggerLabel.textContent = '✏️ 手动输入';
+                triggerLabel.dataset.tooltip = '手动输入';
+            }
+        });
+    }
+
+    function attachMemberEvents() {
+        // 职业变更
+        document.querySelectorAll('.member-job').forEach(sel => {
+            sel.removeEventListener('change', handleJobChange);
+            sel.addEventListener('change', handleJobChange);
+        });
+        // 战意：滑块 + 数字同步
+        document.querySelectorAll('.member-spirit-range').forEach(slider => {
+            slider.removeEventListener('input', handleSpiritRange);
+            slider.addEventListener('input', handleSpiritRange);
+        });
+        document.querySelectorAll('.member-spirit-num').forEach(num => {
+            num.removeEventListener('input', handleSpiritNum);
+            num.addEventListener('input', handleSpiritNum);
+        });
+        // 增益复选框：使用事件委托，并只更新统计，不重绘
+        membersContainer.removeEventListener('change', handleBuffCheck);
+        membersContainer.addEventListener('change', handleBuffCheck);
+        // 技能自定义下拉交互（事件委托）
+        membersContainer.removeEventListener('click', handleSkillDropdownClick);
+        membersContainer.addEventListener('click', handleSkillDropdownClick);
+        membersContainer.removeEventListener('keydown', handleSkillDropdownKeydown);
+        membersContainer.addEventListener('keydown', handleSkillDropdownKeydown);
+        document.removeEventListener('click', closeAllSkillDropdowns);
+        document.addEventListener('click', closeAllSkillDropdowns);
+        // 添加技能按钮
+        document.querySelectorAll('.add-skill').forEach(btn => {
+            btn.removeEventListener('click', handleAddSkill);
+            btn.addEventListener('click', handleAddSkill);
+        });
+        // 删除技能（事件委托，具名以避免重复绑定）
+        membersContainer.removeEventListener('click', handleSkillRowClick);
+        membersContainer.addEventListener('click', handleSkillRowClick);
+        // 伤害手动变更（事件委托）
+        membersContainer.removeEventListener('input', handleSkillDmgInput);
+        membersContainer.addEventListener('input', handleSkillDmgInput);
+        // 技能名即时悬浮提示
+        membersContainer.removeEventListener('mouseover', handleSkillTooltipShow);
+        membersContainer.addEventListener('mouseover', handleSkillTooltipShow);
+        membersContainer.removeEventListener('mouseout', handleSkillTooltipHide);
+        membersContainer.addEventListener('mouseout', handleSkillTooltipHide);
+        membersContainer.removeEventListener('mousemove', handleSkillTooltipMove);
+        membersContainer.addEventListener('mousemove', handleSkillTooltipMove);
+    }
+
+    const skillTooltip = document.getElementById('skill-tooltip');
+
+    function showSkillTooltip(text, x, y) {
+        if (!skillTooltip || !text) return;
+        skillTooltip.textContent = text;
+        skillTooltip.classList.add('visible');
+        positionSkillTooltip(x, y);
+    }
+
+    function hideSkillTooltip() {
+        if (!skillTooltip) return;
+        skillTooltip.classList.remove('visible');
+    }
+
+    function positionSkillTooltip(x, y) {
+        if (!skillTooltip) return;
+        const rect = skillTooltip.getBoundingClientRect();
+        let left = x + 12;
+        let top = y + 20;
+        if (left + rect.width > window.innerWidth) {
+            left = window.innerWidth - rect.width - 10;
+        }
+        if (top + rect.height > window.innerHeight) {
+            top = y - rect.height - 10;
+        }
+        skillTooltip.style.left = left + 'px';
+        skillTooltip.style.top = top + 'px';
+    }
+
+    function handleSkillTooltipShow(e) {
+        const el = e.target.closest('[data-tooltip]');
+        if (!el) return;
+        showSkillTooltip(el.dataset.tooltip, e.clientX, e.clientY);
+    }
+
+    function handleSkillTooltipHide(e) {
+        const el = e.target.closest('[data-tooltip]');
+        if (!el) return;
+        hideSkillTooltip();
+    }
+
+    function handleSkillTooltipMove(e) {
+        if (!skillTooltip || !skillTooltip.classList.contains('visible')) return;
+        positionSkillTooltip(e.clientX, e.clientY);
+    }
+
+    function handleSkillDropdownClick(e) {
+        const trigger = e.target.closest('.skill-dropdown-trigger');
+        if(trigger) {
+            e.stopPropagation();
+            toggleSkillDropdown(trigger);
+            return;
+        }
+        const list = e.target.closest('.skill-dropdown-list');
+        if(list) {
+            e.stopPropagation();
+        }
+        const item = e.target.closest('.skill-dropdown-item');
+        if(item) {
+            const dropdown = item.closest('.skill-dropdown');
+            handleSkillDropdownSelect(item, dropdown);
+        }
+    }
+
+    function handleSkillDropdownKeydown(e) {
+        const dropdown = e.target.closest('.skill-dropdown');
+        if(!dropdown || !dropdown.classList.contains('open')) return;
+        if(e.key === 'Escape' || e.key === 'Tab') {
+            e.preventDefault();
+            closeSkillDropdown(dropdown);
+            const trigger = dropdown.querySelector('.skill-dropdown-trigger');
+            if(trigger) trigger.focus();
+        } else if(e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const items = Array.from(dropdown.querySelectorAll('.skill-dropdown-item'));
+            const current = dropdown.querySelector('.skill-dropdown-item.selected');
+            let currentIndex = current ? items.indexOf(current) : -1;
+            let nextIndex = e.key === 'ArrowDown' ? currentIndex + 1 : currentIndex - 1;
+            nextIndex = Math.max(0, Math.min(items.length - 1, nextIndex));
+            if(current) {
+                current.classList.remove('selected');
+                current.setAttribute('aria-selected', 'false');
+            }
+            items[nextIndex].classList.add('selected');
+            items[nextIndex].setAttribute('aria-selected', 'true');
+            items[nextIndex].scrollIntoView({ block: 'nearest' });
+        } else if(e.key === 'Enter') {
+            const current = dropdown.querySelector('.skill-dropdown-item.selected');
+            if(current) {
+                e.preventDefault();
+                handleSkillDropdownSelect(current, dropdown);
+            }
+        }
+    }
+
+    function handleSkillRowClick(e) {
+        if(e.target.classList.contains('remove-skill')) {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            const skillIdx = parseInt(e.target.dataset.skillidx, 10);
+            if(!isNaN(idx) && !isNaN(skillIdx) && currentMembers[idx] && currentMembers[idx].skills.length > 1) {
+                currentMembers[idx].skills.splice(skillIdx, 1);
+                renderMembersUI();  // 需要重绘，但这是低频操作
+                updateResultTable();
+            } else if(currentMembers[idx] && currentMembers[idx].skills.length === 1) {
+                alert("每个队员至少保留一个技能！");
+            }
+        }
+    }
+
+    function handleSkillDmgInput(e) {
+        if(e.target.classList.contains('skill-dmg')) {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            const skillIdx = parseInt(e.target.dataset.skillidx, 10);
+            let val = parseFloat(e.target.value);
+            if(isNaN(val)) val = 0;
+            if(currentMembers[idx] && currentMembers[idx].skills[skillIdx]) {
+                currentMembers[idx].skills[skillIdx].dmg = val;
+                updateResultTable();
+            }
+        }
+    }
+
+    // 选择官网技能：自动填入威力、显示图标、记录技能名
+    function handleSkillDropdownSelect(item, dropdown) {
+        const idx = parseInt(dropdown.dataset.idx, 10);
+        const skillIdx = parseInt(dropdown.dataset.skillidx, 10);
+        const member = currentMembers[idx];
+        if(!member || !member.skills[skillIdx]) return;
+
+        const skill = member.skills[skillIdx];
+        const iconEl = membersContainer.querySelector(`.skill-icon[data-idx="${idx}"][data-skillidx="${skillIdx}"]`);
+        const dmgEl = membersContainer.querySelector(`.skill-dmg[data-idx="${idx}"][data-skillidx="${skillIdx}"]`);
+        const triggerIcon = dropdown.querySelector('.skill-dropdown-trigger-icon');
+        const triggerLabel = dropdown.querySelector('.skill-dropdown-trigger-label');
+
+        // 更新列表中选中样式
+        dropdown.querySelectorAll('.skill-dropdown-item').forEach(li => {
+            li.classList.remove('selected');
+            li.setAttribute('aria-selected', 'false');
+        });
+        item.classList.add('selected');
+        item.setAttribute('aria-selected', 'true');
+
+        const value = item.dataset.value || '';
+        if(value === '') {
+            // 切回手动输入：清除技能绑定，保留当前数字
+            skill.skillName = '';
+            skill.icon = '';
+            skill.optKey = '';
+            if(iconEl) { iconEl.src = ''; iconEl.classList.add('empty'); }
+            triggerIcon.src = '';
+            triggerIcon.classList.add('empty');
+            triggerLabel.textContent = '✏️ 手动输入';
+            triggerLabel.dataset.tooltip = '手动输入';
+        } else {
+            const power = parseInt(item.dataset.power, 10) || 0;
+            skill.skillName = item.dataset.name || '';
+            skill.icon = item.dataset.icon || '';
+            skill.optKey = value;
+            skill.dmg = power;
+            if(dmgEl) dmgEl.value = power;
+            if(iconEl) {
+                if(skill.icon) { iconEl.src = skill.icon; iconEl.classList.remove('empty'); }
+                else { iconEl.src = ''; iconEl.classList.add('empty'); }
+            }
+            triggerIcon.src = skill.icon || '';
+            triggerIcon.classList.toggle('empty', !skill.icon);
+            const labelText = item.querySelector('.skill-dropdown-item-text').textContent;
+            triggerLabel.textContent = labelText;
+            triggerLabel.dataset.tooltip = labelText;
+        }
+        closeSkillDropdown(dropdown);
+        const trigger = dropdown.querySelector('.skill-dropdown-trigger');
+        if(trigger) trigger.focus();
+        updateResultTable();
+    }
+
+    function toggleSkillDropdown(trigger) {
+        const dropdown = trigger.closest('.skill-dropdown');
+        if(!dropdown) return;
+        const isOpen = dropdown.classList.contains('open');
+        closeAllSkillDropdowns();
+        if(!isOpen) {
+            dropdown.classList.add('open');
+            trigger.setAttribute('aria-expanded', 'true');
+            const list = dropdown.querySelector('.skill-dropdown-list');
+            if(list) {
+                list.style.display = 'block';
+                list.focus();
+            }
+        }
+    }
+
+    function closeSkillDropdown(dropdown) {
+        if(!dropdown) return;
+        dropdown.classList.remove('open');
+        const trigger = dropdown.querySelector('.skill-dropdown-trigger');
+        if(trigger) trigger.setAttribute('aria-expanded', 'false');
+        const list = dropdown.querySelector('.skill-dropdown-list');
+        if(list) list.style.display = 'none';
+    }
+
+    function closeAllSkillDropdowns() {
+        membersContainer.querySelectorAll('.skill-dropdown.open').forEach(closeSkillDropdown);
+    }
+
+    function handleJobChange(e) {
+        const idx = parseInt(e.target.dataset.idx, 10);
+        currentMembers[idx].jobName = e.target.value;
+        // 旧职业技能索引对新职业无效：清除技能绑定，保留数字便于对比
+        currentMembers[idx].skills.forEach(sk => { sk.skillName = ''; sk.icon = ''; sk.optKey = ''; });
+        renderMembersUI();   // 重绘后由 refreshSkillSelects 异步加载新职业技能
+        updateResultTable();
+    }
+    function handleSpiritRange(e) {
+        const idx = parseInt(e.target.dataset.idx, 10);
+        let val = parseInt(e.target.value, 10);
+        if(isNaN(val)) val = 0;
+        val = Math.min(5, Math.max(0, val));
+        currentMembers[idx].battleSpirit = val;
+        const numInput = document.querySelector(`.member-spirit-num[data-idx="${idx}"]`);
+        if(numInput) numInput.value = val;
+        updateResultTable();
+    }
+    function handleSpiritNum(e) {
+        const idx = parseInt(e.target.dataset.idx, 10);
+        let val = parseInt(e.target.value, 10);
+        if(isNaN(val)) val = 0;
+        val = Math.min(5, Math.max(0, val));
+        currentMembers[idx].battleSpirit = val;
+        const rangeInput = document.querySelector(`.member-spirit-range[data-idx="${idx}"]`);
+        if(rangeInput) rangeInput.value = val;
+        updateResultTable();
+    }
+    
+    // 关键优化：勾选增益时只更新数据 + 更新统计文本，不重绘卡片
+    function handleBuffCheck(e) {
+        if(e.target.classList.contains('member-buff')) {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            const buffName = e.target.dataset.buff;
+            const isChecked = e.target.checked;
+            const member = currentMembers[idx];
+            if (isChecked) {
+                if (!member.selectedBuffs.includes(buffName)) {
+                    member.selectedBuffs.push(buffName);
+                }
+            } else {
+                member.selectedBuffs = member.selectedBuffs.filter(b => b !== buffName);
+            }
+            // 更新该卡片上的统计显示
+            const card = e.target.closest('.member-card');
+            if (card) {
+                updateBuffStatsForCard(card, member);
+            }
+            // 重新计算伤害
+            updateResultTable();
+        }
+    }
+    
+    function handleAddSkill(e) {
+        const idx = parseInt(e.target.dataset.idx, 10);
+        currentMembers[idx].skills.push({ dmg: 0, skillName: '', icon: '' });
+        renderMembersUI(); // 需要重绘，但频率低
+        updateResultTable();
+    }
+
+    // 核心伤害计算（加算补正，负数取绝对值）
+    function calcMemberDamageOnJob(member, targetJob) {
+        const attackerJob = jobsData.find(j => j.name === member.jobName);
+        if(!attackerJob) return 0;
+
+        // 自身增伤/易伤
+        let selfBuff = 1.0;
+        let selfDebuff = 1.0;
+        member.selectedBuffs.forEach(buffName => {
+            const buff = buffsList.find(b => b.name === buffName);
+            if(buff) {
+                selfBuff += buff.dmgInc;
+                selfDebuff += buff.vul;
+            }
+        });
+
+        const spiritCoeff = 1 + member.battleSpirit * 0.1;
+        let coeff = 1 + attackerJob.give + targetJob.take;
+        if (coeff < 0) coeff = -coeff;
+
+        const targetBuff = 1.0;
+        const targetDebuff = 1.0;
+
+        let total = 0;
+        for(let skill of member.skills) {
+            let base = skill.dmg;
+            if(base <= 0) continue;
+            let dmg = base * selfBuff * selfDebuff * spiritCoeff * coeff * targetBuff * targetDebuff;
+            if(dmg < 0) dmg = 0;
+            total += dmg;
+        }
+        return total;
+    }
+
+    function updateResultTable() {
+        const jobResults = jobsData.map(job => {
+            let totalDamage = 0;
+            for(let member of currentMembers) {
+                totalDamage += calcMemberDamageOnJob(member, job);
+            }
+            const remaining = Math.max(0, job.hp - totalDamage);
+            return {
+                name: job.name,
+                hp: job.hp,
+                totalDamage: totalDamage,
+                remaining: remaining,
+                percent: (remaining / job.hp * 100).toFixed(1)
+            };
+        });
+        let html = `<table><thead><tr><th>职业</th><th>生命值</th><th>总受伤害</th><th>剩余血量</th><th>剩余%</th><th>血条</th></tr></thead><tbody>`;
+        for(let res of jobResults) {
+            const percentWidth = Math.min(100, (res.remaining / res.hp) * 100);
+            html += `<tr>
+                <td>${res.name}</td>
+                <td>${Math.round(res.hp)}</td>
+                <td style="color:#ffaa66">${Math.round(res.totalDamage)}</td>
+                <td style="font-weight:bold; ${res.remaining <= 0 ? 'color:#ff7777' : 'color:#88ff88'}">${Math.round(res.remaining)}</td>
+                <td>${res.percent}%</td>
+                <td style="min-width:120px"><div class="hp-bar"><div class="hp-fill" style="width: ${percentWidth}%; background: ${res.remaining <= 0 ? '#e34d4d' : '#4caf50'}"></div></div></td>
+            </tr>`;
+        }
+        html += `</tbody>表`;
+        resultDiv.innerHTML = html;
+    }
+
+    function reloadAllFromData() {
+        const size = parseInt(teamSizeSelect.value, 10);
+        initMembers(size);
+        renderMembersUI();
+        updateResultTable();
+    }
+
+    // Excel 上传解析
+    function loadExcelData(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            let jobSheet = workbook.Sheets["职业数据"];
+            if(!jobSheet) {
+                const firstSheetName = workbook.SheetNames[0];
+                jobSheet = workbook.Sheets[firstSheetName];
+                if(!jobSheet) { alert("未找到工作表"); return; }
+            }
+            const jobRows = XLSX.utils.sheet_to_json(jobSheet, { header: 1 });
+            if(jobRows.length < 2) { alert("职业数据表至少需要标题行"); return; }
+            const headers = jobRows[0];
+            const nameIdx = headers.findIndex(h => h && (h.includes("职业") || h.toLowerCase() === "name"));
+            const hpIdx = headers.findIndex(h => h && (h.includes("生命") || h.toLowerCase() === "hp"));
+            const giveIdx = headers.findIndex(h => h && (h.includes("给予") || h === "give"));
+            const takeIdx = headers.findIndex(h => h && (h.includes("受到") || h === "take"));
+            if(nameIdx === -1 || hpIdx === -1 || giveIdx === -1 || takeIdx === -1) {
+                alert("职业数据表必须包含列：职业、生命值、给予伤害补正、受到伤害补正");
+                return;
+            }
+            let newJobs = [];
+            for(let i=1; i<jobRows.length; i++) {
+                const row = jobRows[i];
+                if(!row[nameIdx]) continue;
+                newJobs.push({
+                    name: String(row[nameIdx]).trim(),
+                    hp: parseFloat(row[hpIdx]),
+                    give: parseFloat(row[giveIdx]),
+                    take: parseFloat(row[takeIdx])
+                });
+            }
+            if(newJobs.length === 0) throw new Error("职业数据为空");
+            
+            let buffSheet = workbook.Sheets["增益数据"];
+            if(!buffSheet) {
+                alert("未找到名为【增益数据】的工作表，将使用默认增益");
+                return;
+            }
+            const buffRows = XLSX.utils.sheet_to_json(buffSheet, { header: 1 });
+            if(buffRows.length < 2) { alert("增益数据表至少需要标题行"); return; }
+            const buffHeaders = buffRows[0];
+            const buffNameIdx = buffHeaders.findIndex(h => h && (h.includes("增益") || h.toLowerCase() === "name"));
+            const dmgIncIdx = buffHeaders.findIndex(h => h && (h.includes("增伤") || h === "dmgInc"));
+            const vulIdx = buffHeaders.findIndex(h => h && (h.includes("易伤") || h === "vul"));
+            if(buffNameIdx === -1 || dmgIncIdx === -1) {
+                alert("增益数据表需要包含：增益名称、增伤（易伤可选）");
+                return;
+            }
+            let newBuffs = [];
+            for(let i=1; i<buffRows.length; i++) {
+                const row = buffRows[i];
+                if(!row[buffNameIdx]) continue;
+                newBuffs.push({
+                    name: String(row[buffNameIdx]).trim(),
+                    dmgInc: parseFloat(row[dmgIncIdx]) || 0,
+                    vul: vulIdx !== -1 ? (parseFloat(row[vulIdx]) || 0) : 0
+                });
+            }
+            if(newBuffs.length === 0) throw new Error("增益数据为空");
+            
+            jobsData = newJobs;
+            buffsList = newBuffs;
+            dataStatus.innerText = `✅ 已加载 ${jobsData.length} 个职业, ${buffsList.length} 个增益 (来自 Excel)`;
+            const currentSize = parseInt(teamSizeSelect.value, 10);
+            initMembers(currentSize);
+            renderMembersUI();
+            updateResultTable();
+        };
+        reader.onerror = () => alert("文件读取失败");
+        reader.readAsArrayBuffer(file);
+    }
+
+    function downloadTemplate() {
+        const jobSheetData = [
+            ["职业", "生命值", "给予伤害补正", "受到伤害补正"],
+            ...defaultJobs.map(j => [j.name, j.hp, j.give, j.take])
+        ];
+        const buffSheetData = [
+            ["增益名称", "增伤", "易伤"],
+            ...defaultBuffs.map(b => [b.name, b.dmgInc, b.vul])
+        ];
+        const wb = XLSX.utils.book_new();
+        const jobWs = XLSX.utils.aoa_to_sheet(jobSheetData);
+        const buffWs = XLSX.utils.aoa_to_sheet(buffSheetData);
+        XLSX.utils.book_append_sheet(wb, jobWs, "职业数据");
+        XLSX.utils.book_append_sheet(wb, buffWs, "增益数据");
+        XLSX.writeFile(wb, "职业与增益数据模板.xlsx");
+    }
+
+    excelUpload.addEventListener('change', (e) => {
+        if(e.target.files.length > 0) {
+            loadExcelData(e.target.files[0]);
+        }
+    });
+    downloadTemplateBtn.addEventListener('click', downloadTemplate);
+    teamSizeSelect.addEventListener('change', () => {
+        const newSize = parseInt(teamSizeSelect.value, 10);
+        initMembers(newSize);
+        renderMembersUI();
+        updateResultTable();
+    });
+
+    initMembers(3);
+    renderMembersUI();
+    updateResultTable();
+</script>
+</body>
+</html>
