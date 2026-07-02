@@ -224,6 +224,72 @@
             margin-bottom: 12px;
             text-align: center;
         }
+        .buff-empty-hint {
+            font-size: 12px;
+            color: #888;
+            padding: 4px 8px;
+        }
+        .buff-check-group label.assignable-label {
+            background: #2b2438;
+        }
+        .buff-check-group label.assignable-label:hover {
+            background: #3d3350;
+        }
+        /* 团队共享增益面板 */
+        #teamBuffPanel { margin: 16px 0; }
+        .team-buff-panel-inner {
+            background: #23232f;
+            border: 1px solid #34344a;
+            border-radius: 14px;
+            padding: 14px 18px;
+        }
+        .team-buff-panel-inner > h3 {
+            margin: 0 0 12px;
+            font-size: 16px;
+            color: #ffd479;
+        }
+        .team-buff-section { margin-bottom: 14px; }
+        .team-buff-section:last-child { margin-bottom: 0; }
+        .team-buff-section h4 {
+            margin: 0 0 8px;
+            font-size: 13px;
+            color: #9fd0ff;
+        }
+        .team-buff-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 8px;
+        }
+        .team-buff-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #1f1f2b;
+            padding: 6px 10px;
+            border-radius: 10px;
+            transition: 0.05s;
+        }
+        .team-buff-item:hover { background: #33334a; }
+        .team-buff-item.disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .team-buff-item .team-buff-name { font-weight: 600; }
+        .team-buff-item .team-buff-name em {
+            font-style: normal;
+            color: #ff9e6d;
+        }
+        .team-buff-item .team-buff-src {
+            margin-left: auto;
+            font-size: 11px;
+            color: #888;
+            max-width: 90px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
         .spirit-row {
             display: flex;
             align-items: center;
@@ -477,11 +543,10 @@
     <div class="formula-note">
         📐 <strong>伤害公式（加算补正，永不归零）</strong><br>
         <code>
-        实际伤害 = 面板伤害 × (1+自身增伤总和) × (1+自身易伤总和) × (1+战意×0.1)<br>
-        × <span style="background:#3a3a4e">|1 + 攻击方给予补正 + 防守方受到补正|</span><br>
-        × (1+目标增伤) × (1+目标易伤)
+        实际伤害 = 面板伤害 × (1+个人增伤) × (1+团队增伤) × (1+敌方易伤) × (1+战意×0.1)<br>
+        × <span style="background:#3a3a4e">|1 + 攻击方给予补正 + 防守方受到补正|</span>
         </code><br>
-        ✅ 增益复选框：勾选后只更新统计数字，<strong>不会导致页面滚动或卡片重绘</strong>。
+        ✅ 团队增益（敌方易伤 + 团队增伤）由全队共享，需队伍中有对应来源职业才能勾选；个人增伤仅算施放者自己。
     </div>
 
     <div class="toolbar">
@@ -502,6 +567,8 @@
         </div>
         <div id="membersContainer" class="member-grid"></div>
     </div>
+
+    <div id="teamBuffPanel"></div>
 
     <h2>📊 敌方职业剩余血量</h2>
     <div id="resultTable">加载数据中...</div>
@@ -538,23 +605,77 @@
         { name:"赤魔法师", hp:58500, give:0, take:-0.45 },
         { name:"绘灵法师", hp:55500, give:-0.1, take:-0.3 }
     ];
+    // 增益条目结构：{ name, category, val, jobs, note }
+    //   category: 'enemyVul'(敌方易伤,挂敌人全队共享) | 'teamDmg'(团队增伤,光环全队共享) | 'selfDmg'(个人增伤,仅自己)
+    //   val: 效果数值；jobs: 拥有该技能的职业(队伍中有任一即可勾团队增益)；note: 备注(有条件技能按最大值取数)
     let defaultBuffs = [
-        { name:"星河漫天", dmgInc:0.3, vul:0 },
-        { name:"王冠之领主", dmgInc:0.1, vul:0 },
-        { name:"勇气", dmgInc:0.25, vul:0 },
-        { name:"浴血", dmgInc:0.25, vul:0 },
-        { name:"龙炮", dmgInc:0.25, vul:0 },
-        { name:"剑毒", dmgInc:0, vul:0.1 },
-        { name:"暴怒", dmgInc:0, vul:0.25 },
-        { name:"盾牌猛击", dmgInc:0, vul:0.1 },
-        { name:"鼓励", dmgInc:0.08, vul:0 },
-        { name:"绝峰箭", dmgInc:0.05, vul:0 },
-        { name:"英雄的幻想曲", dmgInc:0.1, vul:0 }
+        // ---- 敌方易伤（挂敌人，全队共享）----
+        { name:"暴怒", category:"enemyVul", val:0.25, jobs:["骑士","战士","暗黑骑士","绝枪战士"], note:"坦克职能技能" },
+        { name:"幻影弹", category:"enemyVul", val:0.25, jobs:["黑魔法师","召唤师","赤魔法师"], note:"魔法职能技能" },
+        { name:"回转飞锯", category:"enemyVul", val:0.20, jobs:["机工士"], note:"需分析状态" },
+        { name:"自然的奇迹", category:"enemyVul", val:0.20, jobs:["白魔法师"], note:"变身，限制多" },
+        { name:"强盾猛击", category:"enemyVul", val:0.10, jobs:["骑士"], note:"敌防御态减半" },
+        { name:"猛攻", category:"enemyVul", val:0.10, jobs:["战士"], note:"" },
+        { name:"连环计", category:"enemyVul", val:0.10, jobs:["学者"], note:"" },
+        { name:"王冠之领主", category:"enemyVul", val:0.10, jobs:["占星术士"], note:"需抽到卡" },
+        { name:"箭毒", category:"enemyVul", val:0.10, jobs:["贤者"], note:"" },
+        { name:"介毒之术", category:"enemyVul", val:0.10, jobs:["忍者"], note:"" },
+        { name:"兽爪构想", category:"enemyVul", val:0.10, jobs:["绘灵法师"], note:"" },
+        { name:"连续剑", category:"enemyVul", val:0.05, jobs:["绝枪战士"], note:"极限技终结击" },
+        // ---- 团队增伤（自身+周围队员，全队共享）----
+        { name:"星河漫天", category:"teamDmg", val:0.30, jobs:["占星术士"], note:"极限技，实战每5秒-10%" },
+        { name:"天星棱光", category:"teamDmg", val:0.15, jobs:["绘灵法师"], note:"" },
+        { name:"英雄的幻想曲", category:"teamDmg", val:0.10, jobs:["吟游诗人"], note:"极限技" },
+        { name:"怒涛之计", category:"teamDmg", val:0.10, jobs:["学者"], note:"疾风怒涛之计" },
+        { name:"鼓励", category:"teamDmg", val:0.08, jobs:["赤魔法师"], note:"" },
+        { name:"绝峰箭", category:"teamDmg", val:0.05, jobs:["吟游诗人"], note:"先锋的进行曲" },
+        // ---- 可指定单体增益（队友互选，全队互斥一份，需队伍中有来源职业）----
+        { name:"勇气", category:"assignable", val:0.25, jobs:["吟游诗人","机工士","舞者"], note:"远敏职能技能，可指定一个队友(含自己)" },
+        // ---- 个人增伤（仅自己）----
+        { name:"红莲神髓", category:"selfDmg", val:0.50, jobs:["武僧"], note:"凤凰舞，仅下一击" },
+        { name:"浴血", category:"selfDmg", val:0.25, jobs:["武僧","龙骑士","忍者","武士","钐镰客","蝰蛇剑士"], note:"近战职能技能" },
+        { name:"红莲龙血", category:"selfDmg", val:0.25, jobs:["龙骑士"], note:"武神枪，代价受伤+15%" },
+        { name:"崩破", category:"selfDmg", val:0.25, jobs:["武士"], note:"必杀剑·地天，对特定目标" },
+        { name:"毒烈", category:"selfDmg", val:0.25, jobs:["蝰蛇剑士"], note:"吞天巨蛇(LB)，对特定目标" },
+        { name:"绒球构想", category:"selfDmg", val:0.20, jobs:["绘灵法师"], note:"" },
+        { name:"忠义之剑", category:"selfDmg", val:0.15, jobs:["骑士"], note:"圣盾阵" },
+        { name:"踉跄", category:"selfDmg", val:0.15, jobs:["武士"], note:"刀背击打，对特定目标" },
+        { name:"单打独斗", category:"selfDmg", val:0.15, jobs:["赤魔法师"], note:"短兵相接，对特定目标" },
+        { name:"移转", category:"selfDmg", val:0.15, jobs:["赤魔法师"], note:"仅下次魔法" },
+        { name:"无情", category:"selfDmg", val:0.10, jobs:["绝枪战士"], note:"粗分斩" }
     ];
 
     let jobsData = [...defaultJobs];
     let buffsList = [...defaultBuffs];
     let currentMembers = [];
+    // 团队共享增益（敌方易伤 + 团队增伤）的勾选状态，存技能名
+    let teamBuffsSelected = [];
+    // 可指定单体增益的分配状态：{ 技能名: 受益成员索引 }，全队每种互斥一份
+    let assignedBuffs = {};
+
+    const getBuff = name => buffsList.find(b => b.name === name);
+    // 队伍当前拥有的职业集合
+    function teamJobSet() {
+        return new Set(currentMembers.map(m => m.jobName));
+    }
+    // 某团队增益是否可用：无 jobs 约束(空数组)或队伍中存在其拥有职业之一
+    function isTeamBuffAvailable(buff) {
+        if (!buff.jobs || buff.jobs.length === 0) return true;
+        const set = teamJobSet();
+        return buff.jobs.some(j => set.has(j));
+    }
+    // 清理失效的单体增益分配（来源职业消失或受益索引越界）
+    function pruneAssignedBuffs() {
+        const next = {};
+        Object.keys(assignedBuffs).forEach(name => {
+            const b = getBuff(name);
+            const idx = assignedBuffs[name];
+            if (b && isTeamBuffAvailable(b) && idx >= 0 && idx < currentMembers.length) {
+                next[name] = idx;
+            }
+        });
+        assignedBuffs = next;
+    }
 
     // ---------- 官网技能数据接入 ----------
     // 数据源：每个职业一个 IIFE 全局赋值脚本 dateconfig/<path>.js
@@ -902,15 +1023,20 @@
     function updateBuffStatsForCard(card, member) {
         const statsDiv = card.querySelector('.buff-stats');
         if (statsDiv) {
-            let totalDmgInc = 0, totalVul = 0;
+            const idx = parseInt(card.getAttribute('data-member-index'), 10);
+            let totalSelfDmg = 0;
             member.selectedBuffs.forEach(buffName => {
-                const buff = buffsList.find(b => b.name === buffName);
-                if(buff) {
-                    totalDmgInc += buff.dmgInc;
-                    totalVul += buff.vul;
+                const buff = getBuff(buffName);
+                if(buff && buff.category === 'selfDmg') totalSelfDmg += buff.val;
+            });
+            // 计入分配给该成员的单体增益（如勇气）
+            Object.keys(assignedBuffs).forEach(name => {
+                if (assignedBuffs[name] === idx) {
+                    const b = getBuff(name);
+                    if (b) totalSelfDmg += b.val;
                 }
             });
-            statsDiv.innerHTML = `📈 总增伤: +${(totalDmgInc * 100).toFixed(0)}% &nbsp;|&nbsp; 🧪 总易伤: +${(totalVul * 100).toFixed(0)}%`;
+            statsDiv.innerHTML = `📈 个人增伤合计: +${(totalSelfDmg * 100).toFixed(0)}%`;
         }
     }
 
@@ -969,22 +1095,31 @@
 
     // 渲染所有成员卡片（初次加载或数据变更时调用）
     function renderMembersUI() {
+        pruneAssignedBuffs();
         membersContainer.innerHTML = '';
         for(let idx = 0; idx < currentMembers.length; idx++) {
             const member = currentMembers[idx];
             const card = document.createElement('div');
             card.className = 'member-card';
             card.setAttribute('data-member-index', idx);
-            
-            // 计算初始统计
-            let totalDmgInc = 0, totalVul = 0;
+
+            // 计算初始统计（个人增伤 + 分配给本人的单体增益）
+            let totalSelfDmg = 0;
             member.selectedBuffs.forEach(buffName => {
-                const buff = buffsList.find(b => b.name === buffName);
-                if(buff) {
-                    totalDmgInc += buff.dmgInc;
-                    totalVul += buff.vul;
+                const buff = getBuff(buffName);
+                if(buff && buff.category === 'selfDmg') totalSelfDmg += buff.val;
+            });
+            Object.keys(assignedBuffs).forEach(name => {
+                if (assignedBuffs[name] === idx) {
+                    const b = getBuff(name);
+                    if (b) totalSelfDmg += b.val;
                 }
             });
+            // 该成员职业可用的个人增伤
+            const selfBuffs = buffsList.filter(b => b.category === 'selfDmg' && (b.jobs || []).includes(member.jobName));
+            // 队伍有来源职业时，任何队员均可被指定接受的单体增益（如勇气）
+            const assignableBuffs = buffsList.filter(b => b.category === 'assignable' && isTeamBuffAvailable(b));
+            const hasAnyBuff = selfBuffs.length > 0 || assignableBuffs.length > 0;
             
             card.innerHTML = `
                 <h3>⚔️ 队员 ${idx+1}</h3>
@@ -998,14 +1133,20 @@
                     <input type="number" class="member-spirit-num" data-idx="${idx}" min="0" max="5" step="1" value="${member.battleSpirit}" style="flex:1; min-width:50px;">
                 </div>
                 <div class="buff-stats">
-                    📈 总增伤: +${(totalDmgInc * 100).toFixed(0)}% &nbsp;|&nbsp;
-                    🧪 总易伤: +${(totalVul * 100).toFixed(0)}%
+                    📈 个人增伤合计: +${(totalSelfDmg * 100).toFixed(0)}%
                 </div>
                 <div class="buff-check-group" id="buffGroup-${idx}">
-                    ${buffsList.map(buff => `
-                        <label style="display: flex; align-items: center;">
+                    ${!hasAnyBuff
+                        ? '<span class="buff-empty-hint">该职业无个人增伤技能</span>'
+                        : selfBuffs.map(buff => `
+                        <label style="display: flex; align-items: center;" ${buff.note ? `title="${escapeHtml(buff.note)}"` : ''}>
                             <input type="checkbox" class="member-buff" data-idx="${idx}" data-buff="${escapeHtml(buff.name)}" ${member.selectedBuffs.includes(buff.name) ? 'checked' : ''}>
-                            <span>${escapeHtml(buff.name)} ${buff.dmgInc !== 0 ? `(+${(buff.dmgInc*100).toFixed(0)}%伤)` : ''}${buff.vul !== 0 ? `(+${(buff.vul*100).toFixed(0)}%易伤)` : ''}</span>
+                            <span>${escapeHtml(buff.name)} (+${(buff.val*100).toFixed(0)}%)</span>
+                        </label>
+                    `).join('') + assignableBuffs.map(buff => `
+                        <label class="assignable-label" style="display: flex; align-items: center;" title="队友增益·全队互斥·来源:${escapeHtml((buff.jobs||[]).join('、'))}${buff.note ? ' · ' + escapeHtml(buff.note) : ''}">
+                            <input type="checkbox" class="assignable-buff" data-idx="${idx}" data-buff="${escapeHtml(buff.name)}" ${assignedBuffs[buff.name] === idx ? 'checked' : ''}>
+                            <span>🎁 接受${escapeHtml(buff.name)} (+${(buff.val*100).toFixed(0)}%)</span>
                         </label>
                     `).join('')}
                 </div>
@@ -1024,6 +1165,57 @@
         }
         attachMemberEvents();
         refreshSkillSelects();
+        renderTeamBuffPanel();
+    }
+
+    // 渲染团队共享增益面板（敌方易伤 + 团队增伤）
+    function renderTeamBuffPanel() {
+        const panel = document.getElementById('teamBuffPanel');
+        if (!panel) return;
+        // 清理：移除队伍职业已不再支撑的团队增益勾选，避免"看不见却仍生效"
+        teamBuffsSelected = teamBuffsSelected.filter(name => {
+            const b = getBuff(name);
+            return b && isTeamBuffAvailable(b);
+        });
+        const enemyVulBuffs = buffsList.filter(b => b.category === 'enemyVul');
+        const teamDmgBuffs = buffsList.filter(b => b.category === 'teamDmg');
+        const renderGroup = (title, icon, buffs) => `
+            <div class="team-buff-section">
+                <h4>${icon} ${title}</h4>
+                <div class="team-buff-grid">
+                    ${buffs.map(buff => {
+                        const available = isTeamBuffAvailable(buff);
+                        const checked = teamBuffsSelected.includes(buff.name);
+                        const jobsText = (buff.jobs || []).join('、');
+                        const hint = available ? jobsText : `需队伍中有：${jobsText}`;
+                        return `
+                        <label class="team-buff-item ${available ? '' : 'disabled'}" title="${escapeHtml(hint)}${buff.note ? ' · ' + escapeHtml(buff.note) : ''}">
+                            <input type="checkbox" class="team-buff" data-buff="${escapeHtml(buff.name)}" ${checked ? 'checked' : ''} ${available ? '' : 'disabled'}>
+                            <span class="team-buff-name">${escapeHtml(buff.name)} <em>+${(buff.val*100).toFixed(0)}%</em></span>
+                            <span class="team-buff-src">${escapeHtml(jobsText)}</span>
+                        </label>`;
+                    }).join('')}
+                </div>
+            </div>`;
+        panel.innerHTML = `
+            <div class="team-buff-panel-inner">
+                <h3>🤝 团队共享增益（全队生效）</h3>
+                ${renderGroup('敌方易伤', '🧪', enemyVulBuffs)}
+                ${renderGroup('团队增伤', '📈', teamDmgBuffs)}
+            </div>`;
+        panel.querySelectorAll('.team-buff').forEach(cb => {
+            cb.addEventListener('change', handleTeamBuffCheck);
+        });
+    }
+
+    function handleTeamBuffCheck(e) {
+        const name = e.target.dataset.buff;
+        if (e.target.checked) {
+            if (!teamBuffsSelected.includes(name)) teamBuffsSelected = [...teamBuffsSelected, name];
+        } else {
+            teamBuffsSelected = teamBuffsSelected.filter(n => n !== name);
+        }
+        updateResultTable();
     }
 
     // 构建单个技能行：图标 + 自定义技能下拉（带图标选项） + 伤害数字 + 删除按钮
@@ -1617,9 +1809,15 @@
 
     function handleJobChange(e) {
         const idx = parseInt(e.target.dataset.idx, 10);
-        currentMembers[idx].jobName = e.target.value;
+        const newJob = e.target.value;
+        currentMembers[idx].jobName = newJob;
         // 旧职业技能索引对新职业无效：清除技能绑定，保留数字便于对比
         currentMembers[idx].skills.forEach(sk => { sk.skillName = ''; sk.icon = ''; sk.optKey = ''; });
+        // 清理对新职业无效的个人增伤勾选，避免"看不见却仍生效"
+        currentMembers[idx].selectedBuffs = currentMembers[idx].selectedBuffs.filter(name => {
+            const b = getBuff(name);
+            return b && b.category === 'selfDmg' && (b.jobs || []).includes(newJob);
+        });
         renderMembersUI();   // 重绘后由 refreshSkillSelects 异步加载新职业技能
         updateResultTable();
     }
@@ -1665,7 +1863,34 @@
             }
             // 重新计算伤害
             updateResultTable();
+        } else if (e.target.classList.contains('assignable-buff')) {
+            handleAssignableBuffCheck(e);
         }
+    }
+
+    // 可指定单体增益（如勇气）：全队互斥一份，勾选某队员即取消其他队员的同名勾选
+    function handleAssignableBuffCheck(e) {
+        const idx = parseInt(e.target.dataset.idx, 10);
+        const name = e.target.dataset.buff;
+        if (e.target.checked) {
+            assignedBuffs = { ...assignedBuffs, [name]: idx };
+        } else {
+            const next = { ...assignedBuffs };
+            delete next[name];
+            assignedBuffs = next;
+        }
+        // 同步所有同名复选框的选中态（实现互斥），不整体重绘
+        membersContainer.querySelectorAll('.assignable-buff').forEach(cb => {
+            if (cb.dataset.buff === name) {
+                cb.checked = assignedBuffs[name] === parseInt(cb.dataset.idx, 10);
+            }
+        });
+        // 刷新每张卡片的个人增伤统计
+        membersContainer.querySelectorAll('.member-card').forEach(card => {
+            const cidx = parseInt(card.getAttribute('data-member-index'), 10);
+            updateBuffStatsForCard(card, currentMembers[cidx]);
+        });
+        updateResultTable();
     }
     
     function handleAddSkill(e) {
@@ -1675,19 +1900,36 @@
         updateResultTable();
     }
 
+    // 计算团队共享增益乘数（全队一致，与目标职业无关，算一次即可）
+    function computeTeamMultipliers() {
+        let teamDmgMul = 1.0, enemyVulMul = 1.0;
+        teamBuffsSelected.forEach(name => {
+            const b = getBuff(name);
+            if (!b) return;
+            if (b.category === 'teamDmg')  teamDmgMul  += b.val;
+            if (b.category === 'enemyVul') enemyVulMul += b.val;
+        });
+        return { teamDmgMul, enemyVulMul };
+    }
+
     // 核心伤害计算（加算补正，负数取绝对值）
-    function calcMemberDamageOnJob(member, targetJob) {
+    function calcMemberDamageOnJob(member, targetJob, teamMul, memberIdx) {
         const attackerJob = jobsData.find(j => j.name === member.jobName);
         if(!attackerJob) return 0;
 
-        // 自身增伤/易伤
-        let selfBuff = 1.0;
-        let selfDebuff = 1.0;
+        const { teamDmgMul, enemyVulMul } = teamMul || computeTeamMultipliers();
+
+        // 个人增伤（仅自己享受）
+        let selfDmgMul = 1.0;
         member.selectedBuffs.forEach(buffName => {
-            const buff = buffsList.find(b => b.name === buffName);
-            if(buff) {
-                selfBuff += buff.dmgInc;
-                selfDebuff += buff.vul;
+            const buff = getBuff(buffName);
+            if(buff && buff.category === 'selfDmg') selfDmgMul += buff.val;
+        });
+        // 分配给本成员的单体增益（如勇气）
+        Object.keys(assignedBuffs).forEach(name => {
+            if (assignedBuffs[name] === memberIdx) {
+                const b = getBuff(name);
+                if (b) selfDmgMul += b.val;
             }
         });
 
@@ -1695,14 +1937,11 @@
         let coeff = 1 + attackerJob.give + targetJob.take;
         if (coeff < 0) coeff = -coeff;
 
-        const targetBuff = 1.0;
-        const targetDebuff = 1.0;
-
         let total = 0;
         for(let skill of member.skills) {
             let base = resolveSkillPower(skill, member, targetJob);
             if(base <= 0) continue;
-            let dmg = base * selfBuff * selfDebuff * spiritCoeff * coeff * targetBuff * targetDebuff;
+            let dmg = base * selfDmgMul * teamDmgMul * enemyVulMul * spiritCoeff * coeff;
             if(dmg < 0) dmg = 0;
             total += dmg;
         }
@@ -1710,10 +1949,11 @@
     }
 
     function updateResultTable() {
+        const teamMul = computeTeamMultipliers();
         const jobResults = jobsData.map(job => {
             let totalDamage = 0;
-            for(let member of currentMembers) {
-                totalDamage += calcMemberDamageOnJob(member, job);
+            for(let mi = 0; mi < currentMembers.length; mi++) {
+                totalDamage += calcMemberDamageOnJob(currentMembers[mi], job, teamMul, mi);
             }
             const remaining = Math.max(0, job.hp - totalDamage);
             return {
@@ -1799,26 +2039,54 @@
             if(buffRows.length < 2) { alert("增益数据表至少需要标题行"); return; }
             const buffHeaders = buffRows[0];
             const buffNameIdx = buffHeaders.findIndex(h => h && (h.includes("增益") || h.toLowerCase() === "name"));
+            // 新结构列（可选）：分类 / 数值 / 职业 / 备注
+            const categoryIdx = buffHeaders.findIndex(h => h && (h.includes("分类") || h.toLowerCase() === "category"));
+            const valIdx = buffHeaders.findIndex(h => h && (h.includes("数值") || h.toLowerCase() === "val"));
+            const jobsColIdx = buffHeaders.findIndex(h => h && (h.includes("职业") || h.toLowerCase() === "jobs"));
+            const noteIdx = buffHeaders.findIndex(h => h && (h.includes("备注") || h.toLowerCase() === "note"));
+            // 旧结构列（向后兼容）：增伤 / 易伤
             const dmgIncIdx = buffHeaders.findIndex(h => h && (h.includes("增伤") || h === "dmgInc"));
             const vulIdx = buffHeaders.findIndex(h => h && (h.includes("易伤") || h === "vul"));
-            if(buffNameIdx === -1 || dmgIncIdx === -1) {
-                alert("增益数据表需要包含：增益名称、增伤（易伤可选）");
+            if(buffNameIdx === -1) {
+                alert("增益数据表需要包含：增益名称");
                 return;
             }
+            const validCategories = ["enemyVul", "teamDmg", "selfDmg", "assignable"];
             let newBuffs = [];
             for(let i=1; i<buffRows.length; i++) {
                 const row = buffRows[i];
                 if(!row[buffNameIdx]) continue;
+                // 分类：优先新列，否则回退默认个人增伤
+                let category = categoryIdx !== -1 ? String(row[categoryIdx] || '').trim() : '';
+                if(!validCategories.includes(category)) category = 'selfDmg';
+                // 数值：优先新列 val，否则回退旧列（易伤取 vul，增伤取 dmgInc）
+                let val;
+                if(valIdx !== -1 && Number.isFinite(parseFloat(row[valIdx]))) {
+                    val = parseFloat(row[valIdx]);
+                } else if(category === 'enemyVul' && vulIdx !== -1) {
+                    val = parseFloat(row[vulIdx]) || 0;
+                } else {
+                    val = (dmgIncIdx !== -1 ? parseFloat(row[dmgIncIdx]) : 0) || (vulIdx !== -1 ? parseFloat(row[vulIdx]) : 0) || 0;
+                }
+                // 职业：逗号/顿号分隔
+                let jobs = [];
+                if(jobsColIdx !== -1 && row[jobsColIdx]) {
+                    jobs = String(row[jobsColIdx]).split(/[,，、\/]/).map(s => s.trim()).filter(Boolean);
+                }
                 newBuffs.push({
                     name: String(row[buffNameIdx]).trim(),
-                    dmgInc: parseFloat(row[dmgIncIdx]) || 0,
-                    vul: vulIdx !== -1 ? (parseFloat(row[vulIdx]) || 0) : 0
+                    category,
+                    val,
+                    jobs,
+                    note: noteIdx !== -1 ? String(row[noteIdx] || '').trim() : ''
                 });
             }
             if(newBuffs.length === 0) throw new Error("增益数据为空");
-            
+
             jobsData = newJobs;
             buffsList = newBuffs;
+            teamBuffsSelected = [];
+            assignedBuffs = {};
             dataStatus.innerText = `✅ 已加载 ${jobsData.length} 个职业, ${buffsList.length} 个增益 (来自 Excel)`;
             const currentSize = parseInt(teamSizeSelect.value, 10);
             initMembers(currentSize);
@@ -1835,8 +2103,8 @@
             ...defaultJobs.map(j => [j.name, j.hp, j.give, j.take])
         ];
         const buffSheetData = [
-            ["增益名称", "增伤", "易伤"],
-            ...defaultBuffs.map(b => [b.name, b.dmgInc, b.vul])
+            ["增益名称", "分类", "数值", "职业", "备注"],
+            ...defaultBuffs.map(b => [b.name, b.category, b.val, (b.jobs || []).join("、"), b.note || ""])
         ];
         const wb = XLSX.utils.book_new();
         const jobWs = XLSX.utils.aoa_to_sheet(jobSheetData);
