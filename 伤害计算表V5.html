@@ -229,6 +229,11 @@
             color: #888;
             padding: 4px 8px;
         }
+        .job-lb-info {
+            font-size: 12px;
+            color: #9aa0b5;
+            margin: -4px 0 10px 2px;
+        }
         .buff-check-group label.assignable-label {
             background: #2b2438;
         }
@@ -553,7 +558,7 @@
         <button id="downloadTemplateBtn">📥 下载 Excel 模板</button>
         <label for="excelUpload" style="background:#4c6a9e;">📂 上传 Excel 数据</label>
         <input type="file" id="excelUpload" accept=".xlsx, .xls" style="display:none;">
-        <span id="dataStatus" class="badge">⚙️ 已加载内置最新数据 (骑士-0.45, 武士-0.05等)</span>
+        <span id="dataStatus" class="badge">⚙️ 已加载内置最新数据 (7.28模版，含LB充能)</span>
     </div>
 
     <div class="config-panel">
@@ -581,29 +586,29 @@
 </div>
 
 <script>
-    // ---------- 内置最新数据（根据用户提供的Excel）----------
+    // ---------- 内置最新数据（根据用户提供的Excel 7.28模版）----------
     let defaultJobs = [
-        { name:"骑士", hp:64500, give:0, take:-0.45 },
-        { name:"战士", hp:66000, give:-0.1, take:-0.5 },
-        { name:"暗黑骑士", hp:64500, give:-0.2, take:-0.4 },
-        { name:"绝枪战士", hp:63000, give:0, take:-0.55 },
-        { name:"白魔法师", hp:55500, give:-0.1, take:-0.25 },
-        { name:"学者", hp:55500, give:-0.1, take:-0.3 },
-        { name:"占星术士", hp:54000, give:-0.15, take:-0.25 },
-        { name:"贤者", hp:54000, give:0, take:-0.35 },
-        { name:"武僧", hp:63000, give:0, take:-0.5 },
-        { name:"龙骑士", hp:61500, give:-0.15, take:-0.5 },
-        { name:"忍者", hp:60000, give:0, take:-0.45 },
-        { name:"武士", hp:61500, give:-0.05, take:-0.5 },
-        { name:"钐镰客", hp:61500, give:0, take:-0.5 },
-        { name:"蝰蛇剑士", hp:61500, give:0, take:-0.6 },
-        { name:"吟游诗人", hp:55500, give:0, take:-0.3 },
-        { name:"机工士", hp:57000, give:0, take:-0.3 },
-        { name:"舞者", hp:58500, give:0, take:-0.35 },
-        { name:"黑魔法师", hp:54000, give:-0.05, take:-0.3 },
-        { name:"召唤师", hp:57000, give:-0.1, take:-0.3 },
-        { name:"赤魔法师", hp:58500, give:0, take:-0.45 },
-        { name:"绘灵法师", hp:55500, give:-0.1, take:-0.3 }
+        { name:"骑士", hp:64500, give:0, take:-0.45, lb:150 },
+        { name:"战士", hp:66000, give:-0.1, take:-0.5, lb:90 },
+        { name:"暗黑骑士", hp:64500, give:-0.15, take:-0.4, lb:150 },
+        { name:"绝枪战士", hp:63000, give:0, take:-0.55, lb:75 },
+        { name:"白魔法师", hp:55500, give:-0.1, take:-0.25, lb:75 },
+        { name:"学者", hp:55500, give:-0.1, take:-0.3, lb:90 },
+        { name:"占星术士", hp:54000, give:-0.15, take:-0.25, lb:120 },
+        { name:"贤者", hp:54000, give:0, take:-0.35, lb:120 },
+        { name:"武僧", hp:63000, give:0, take:-0.55, lb:75 },
+        { name:"龙骑士", hp:61500, give:-0.1, take:-0.5, lb:105 },
+        { name:"忍者", hp:60000, give:0, take:-0.45, lb:105 },
+        { name:"武士", hp:61500, give:-0.05, take:-0.55, lb:135 },
+        { name:"钐镰客", hp:61500, give:0, take:-0.5, lb:75 },
+        { name:"蝰蛇剑士", hp:61500, give:-0.05, take:-0.55, lb:90 },
+        { name:"吟游诗人", hp:55500, give:0, take:-0.3, lb:105 },
+        { name:"机工士", hp:57000, give:0, take:-0.3, lb:90 },
+        { name:"舞者", hp:58500, give:0, take:-0.35, lb:120 },
+        { name:"黑魔法师", hp:54000, give:-0.05, take:-0.3, lb:60 },
+        { name:"召唤师", hp:57000, give:-0.1, take:-0.3, lb:105 },
+        { name:"赤魔法师", hp:58500, give:0, take:-0.45, lb:90 },
+        { name:"绘灵法师", hp:55500, give:-0.1, take:-0.3, lb:105 }
     ];
     // 增益条目结构：{ name, category, val, jobs, note }
     //   category: 'enemyVul'(敌方易伤,挂敌人全队共享) | 'teamDmg'(团队增伤,光环全队共享) | 'selfDmg'(个人增伤,仅自己)
@@ -1120,13 +1125,15 @@
             // 队伍有来源职业时，任何队员均可被指定接受的单体增益（如勇气）
             const assignableBuffs = buffsList.filter(b => b.category === 'assignable' && isTeamBuffAvailable(b));
             const hasAnyBuff = selfBuffs.length > 0 || assignableBuffs.length > 0;
-            
+            const memberJob = jobsData.find(j => j.name === member.jobName);
+
             card.innerHTML = `
                 <h3>⚔️ 队员 ${idx+1}</h3>
                 <label>职业</label>
                 <select class="member-job" data-idx="${idx}">
                     ${jobsData.map(job => `<option value="${escapeHtml(job.name)}" ${member.jobName === job.name ? 'selected' : ''}>${escapeHtml(job.name)}</option>`).join('')}
                 </select>
+                <div class="job-lb-info">⏱️ LB充能：${memberJob && Number.isFinite(memberJob.lb) ? memberJob.lb + '秒' : '—'}</div>
                 <label>✨ 战意等级 (0~5)</label>
                 <div class="spirit-row">
                     <input type="range" class="member-spirit-range" data-idx="${idx}" min="0" max="5" step="1" value="${member.battleSpirit}" style="flex:3">
@@ -1959,17 +1966,19 @@
             return {
                 name: job.name,
                 hp: job.hp,
+                lb: job.lb,
                 totalDamage: totalDamage,
                 remaining: remaining,
                 percent: (remaining / job.hp * 100).toFixed(1)
             };
         });
-        let html = `<table><thead><tr><th>职业</th><th>生命值</th><th>总受伤害</th><th>剩余血量</th><th>剩余%</th><th>血条</th></tr></thead><tbody>`;
+        let html = `<table><thead><tr><th>职业</th><th>生命值</th><th>LB充能</th><th>总受伤害</th><th>剩余血量</th><th>剩余%</th><th>血条</th></tr></thead><tbody>`;
         for(let res of jobResults) {
             const percentWidth = Math.min(100, (res.remaining / res.hp) * 100);
             html += `<tr>
                 <td>${escapeHtml(res.name)}</td>
                 <td>${Math.round(res.hp)}</td>
+                <td>${Number.isFinite(res.lb) ? res.lb + '秒' : '—'}</td>
                 <td style="color:#ffaa66">${Math.round(res.totalDamage)}</td>
                 <td style="font-weight:bold; ${res.remaining <= 0 ? 'color:#ff7777' : 'color:#88ff88'}">${Math.round(res.remaining)}</td>
                 <td>${res.percent}%</td>
@@ -2006,6 +2015,8 @@
             const hpIdx = headers.findIndex(h => h && (h.includes("生命") || h.toLowerCase() === "hp"));
             const giveIdx = headers.findIndex(h => h && (h.includes("给予") || h === "give"));
             const takeIdx = headers.findIndex(h => h && (h.includes("受到") || h === "take"));
+            // LB充能列（可选，缺失时沿用内置默认值）
+            const lbIdx = headers.findIndex(h => h && (h.toLowerCase().includes("lb") || h.includes("充能")));
             if(nameIdx === -1 || hpIdx === -1 || giveIdx === -1 || takeIdx === -1) {
                 alert("职业数据表必须包含列：职业、生命值、给予伤害补正、受到伤害补正");
                 return;
@@ -2021,11 +2032,16 @@
                     console.warn('Excel 职业数据第 ' + (i+1) + ' 行数值非法，已跳过：', row[nameIdx]);
                     continue;
                 }
+                const jobName = String(row[nameIdx]).trim();
+                const lb = lbIdx !== -1 ? parseFloat(row[lbIdx]) : NaN;
+                const builtin = defaultJobs.find(j => j.name === jobName);
                 newJobs.push({
-                    name: String(row[nameIdx]).trim(),
+                    name: jobName,
                     hp: hp,
                     give: give,
-                    take: take
+                    take: take,
+                    // 模版未提供 LB充能 时回退到内置同名职业的默认值
+                    lb: Number.isFinite(lb) ? lb : (builtin && Number.isFinite(builtin.lb) ? builtin.lb : 0)
                 });
             }
             if(newJobs.length === 0) throw new Error("职业数据为空");
@@ -2099,8 +2115,8 @@
 
     function downloadTemplate() {
         const jobSheetData = [
-            ["职业", "生命值", "给予伤害补正", "受到伤害补正"],
-            ...defaultJobs.map(j => [j.name, j.hp, j.give, j.take])
+            ["职业", "生命值", "给予伤害补正", "受到伤害补正", "LB充能"],
+            ...defaultJobs.map(j => [j.name, j.hp, j.give, j.take, j.lb])
         ];
         const buffSheetData = [
             ["增益名称", "分类", "数值", "职业", "备注"],
