@@ -558,7 +558,7 @@
         <button id="downloadTemplateBtn">📥 下载 Excel 模板</button>
         <label for="excelUpload" style="background:#4c6a9e;">📂 上传 Excel 数据</label>
         <input type="file" id="excelUpload" accept=".xlsx, .xls" style="display:none;">
-        <span id="dataStatus" class="badge">⚙️ 已加载内置最新数据 (7.28模版，含LB充能)</span>
+        <span id="dataStatus" class="badge">⚙️ 已加载内置最新数据 (官网伤害修正，同步于 <time id="correctionSyncDate" datetime="2026-12-09">2026-12-09</time>)</span>
     </div>
 
     <div class="config-panel">
@@ -580,13 +580,14 @@
     <div class="footer-note">
         💡 提示：增益区可直接勾选，页面不会跳动。<br>
         每个队员可独立配置战意和连招技能。点击「+ 添加技能」可组成多技能连招。<br>
-        如需修改职业补正或增益，可下载模板 Excel，编辑后上传，页面数据会立即更新。
+        如需修改职业补正或增益，可下载模板 Excel，编辑后上传，页面数据会立即更新。<br>
+        数据来源：<a href="https://actff1.web.sdo.com/project/160810event/page4_2.html" target="_blank" rel="noopener noreferrer">FF14 官网「尘封秘岩（争夺战）」伤害修正</a>。
     </div>
     <div id="skill-tooltip" role="tooltip"></div>
 </div>
 
 <script>
-    // ---------- 内置最新数据（根据用户提供的Excel 7.28模版）----------
+    // ---------- 内置最新数据（伤害补正来自官网，其他数据沿用 Excel 7.28 模版）----------
     let defaultJobs = [
         { name:"骑士", hp:64500, give:0, take:-0.45, lb:150 },
         { name:"战士", hp:66000, give:-0.1, take:-0.5, lb:90 },
